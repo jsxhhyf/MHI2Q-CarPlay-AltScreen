@@ -12,6 +12,9 @@
 !/LICENSE.TOOLBOX-MIT
 !/SHA256SUMS-SD.txt
 
+# Per-vehicle reference notes.
+!/docs/vehicles/*.md
+
 # Current universal hook and its QNX compatibility headers.
 !/BUILD-UNIVERSAL-QNX.sh
 !/Toolbox/carplay_alt_screen/build_source_snapshot.sh
