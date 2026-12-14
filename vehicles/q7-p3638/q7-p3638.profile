@@ -17,13 +17,22 @@
 #    (build_package.py --survey), probe, then copy the sha256 of /ifs/lsd.jxe,
 #    lsd.sh, libairplay.so, libnvss_video.so, dio_manager etc. from the report
 #    into fp lines (same five as vehicles/mu1438 where they exist).
-# 2. The Toolbox installer also edits files this engine does not write:
-#    LD preload in /mnt/system/etc/eso/production/smartphone_integrator.json,
-#    RGI arrays in dio_manager.json, the port-6031 rule in /mnt/system/etc/pf.conf
-#    and the autostart blocks in /mnt/system/etc/boot/startup.sh.  The two
-#    production/*.json can become whole-file put lines once probe brings the
-#    stock files back (old-sha = stock, new = stock + our edit); pf.conf and
-#    startup.sh are outside what altscreen.sh writes and need a decision.
+# 2. Nothing on /mnt/system (owner's rule, like vehicles/mu1438).  The Toolbox
+#    installer edits four /mnt/system files; the plan for each, see
+#    docs/vehicles/Audi-Q7-4M_MHI2Q-ER-AUG22-P3638.md section 7:
+#    - pf.conf 6031 rule: dropped.  Without it the hook takes its runtime path
+#      (p1404_private111_backend.c: static_rule_not_loaded -> ephemeral port +
+#      exact-port pfctl rule, removed on close), which is what the car-tested
+#      Fix4 packages did.  Optional later: a port the stock carplay0 rules
+#      already pass (MHI2 patch 01 style), once probe brings stock pf.conf.
+#    - dio_manager.json: no edit (ER P3638 has no RGI arrays; NO_ARRAYS).
+#    - smartphone_integrator.json LD preload: replaced by a DT_NEEDED graft of
+#      /mnt/app/eso/bin/apps/dio_manager (MHI2 mu1339 tt_patch_loader.py), put
+#      last with old = stock sha.  Needs the stock binary from probe; one
+#      slot, so the hook must dlopen libcarplay_rgi_meta.so (native patch).
+#    - startup.sh autostart: replaced by the hook spawning
+#      stream_supervisor.sh from the CarPlay parent (MHI2 cluster_supervisor
+#      style; native patch).
 #    Until then the files below would sit there unused.
 # carplay_hook.jar is absent on a stock unit: the Toolbox installer treats it
 # as project-owned (altscreen_install_transaction.sh, er-rgi-card) [inferred].
