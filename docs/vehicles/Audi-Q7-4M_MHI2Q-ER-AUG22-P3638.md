@@ -131,3 +131,15 @@ flowchart LR
 2. 看 `dio_manager.json` 有没有 RGI 数组。没有的话，确认安装输出是 `state=NO_ARRAYS registration=identify_hook`，日志里没有 `IdentificationRejected`。
 3. 编完先做「不改源码重编 = 官方二进制」的逐字节核对，再比 ER 版的指令差异，差异要和预期完全一致。
 4. 每个测试包用独立的绿菜单版本号，并写进 `SHA256SUMS-SD.txt`。
+
+## 6. 归位：`vehicles/q7-p3638/`（2026-12-14）
+
+按 [MHI2Q 统一方案](../mhi2q-mib-unification.md) 5.3，把 `er-rgi-card`（`56f5c52`）的载荷做成 M.I.B. 安装器的适配。`er-*` 分支不删。
+
+- **临时 id `q7-p3638`**：MU 号没记录，`mu<MU>` 起不了名；probe 读到 MU 后改名。
+- **原生库可复现**：`vehicles/q7-p3638/build_native.sh` 在 `main` 源码上打 3 个补丁（01 libairplay 偏移 + 仪表基础 URL；02 Identify 登记 + clang shim；03 退回 292 mm 面板尺寸，因为车上跑的是改尺寸前的代码），Docker `altscreen-clang19:local`（Debian clang/LLD 19.1.7）编出的 `libcarplay_altscreen.so`（`939b42a0…`）、`libcarplay_rgi_meta.so`（`e687060a…`）和 `er-rgi-card` 逐字节一致 [Mac]。
+- **HMI jar 原样带**：`hmi/src` 和 `er-rgi-card` 一致，但重编要 P3638 的原厂 lsd 类（`ref/q7-p3638/lsd-stock.jar`，从备份的 `/ifs/lsd.jxe` 转），现在没有；`build_hmi.sh` 没跑通过 [未验证]。
+- **profile 不能装，故意的**：
+  1. 没有 `fp` 行。P3638 原厂文件指纹从没记录，不编造；没有 `fp` 时安装器选不中这个 profile，`check`/`install` 会拒绝。补法：下次上车用 survey 卡（`tools/build_package.py --survey`）跑 probe，把报告里 `/ifs/lsd.jxe`、`lsd.sh`、`libairplay.so`、`libnvss_video.so` 等的 sha256 填成 `fp` 行。
+  2. Toolbox 安装器还改 `smartphone_integrator.json`（LD preload）、`dio_manager.json`（RGI 数组）、`/mnt/system/etc/pf.conf`（6031 放行）、`startup.sh`（自启动），公共安装器 `package/altscreen.sh` 不写这些。两个 `production/*.json` 等 probe 拿回原厂文件后可写成整文件 `put`；`pf.conf`、`startup.sh` 要主人定。
+- **旧 Toolbox/GEM 方式**：`package/Toolbox/` 原样保留，在 profile 补齐之前它仍是 Q7 唯一能装的方式；车上若装过 Toolbox 版，换 M.I.B. 版之前先用 Toolbox 的 `RESTORE ORIGINAL` 还原。

@@ -25,6 +25,13 @@
 !/package/mib/command.sh
 !/tools/build_package.py
 
+# Vehicle adaptations: profile, build scripts, patches, per-vehicle payload.
+!/vehicles/*/*.profile
+!/vehicles/*/build_*.sh
+!/vehicles/*/native/*.sh
+!/vehicles/*/native/patches/*.patch
+!/vehicles/*/package/*
+
 # Current universal hook and its QNX compatibility headers.
 !/tools/build_universal_qnx.sh
 !/tools/build_source_snapshot.sh
