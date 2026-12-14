@@ -9,9 +9,9 @@
 ## 1. 结论
 
 - **M.I.B. 能装 P4212/MU1177 的可能性高，但没有本车实证。** M.I.B. 的补丁兼容表列了 `MHI2Q_ER_AUG22_P4212_MU1177`（AUDI / EU / A4/A5/Q5/Q7）[社区]；wiki 说 MHI2Q 和 MHI2 是「1:1 identical hardware and compatible」[社区]；M.I.B. 脚本里有专门的 `*MHI2Q*` 分支 [已验证，读源码]。本仓库和 MHI2 仓库都没有人在 MHI2Q 上装过 M.I.B. [未验证]。
-- **第一次上车只做四件事：装 M.I.B.、备份、probe、拉日志。** 不打补丁、不装 SSH、不装 AltScreen。卡由 `tools/build_package.py --survey` 生成，GEM 里只有 probe 和 logs 两个按钮 [已验证，Mac]。
+- **第一次上车只做四件事：装 M.I.B.、备份、probe、拉日志。** 不打补丁、不装 SSH、不装 AltScreen。卡由 `tools/build_package.py --survey` 生成，GEM 里只有 probe 和 logs 两个按钮 [已验证，Mac]。SSH 放到第二次上车（主人已定，见 5.5）。
 - **备份要挑选项。** M.I.B. 的整盘备份在 MHI2Q 上有一处没判型号（`backupplus -app` 直接读 `/dev/mnand0t177`），第一次只用「Backup」和「app.img to folder structure」，详见第 3 节。
-- **仓库统一可以做，主要是归位，不需要重写。** 公共安装器、probe/logs 列表、GEM 菜单、打包脚本已经从 MHI2 仓库拿过来并改好（本 PR）；Q7 P3638 的东西在 `er-*` 分支上，是 Toolbox 方案，暂时不搬，第 5 节给出归位办法和要主人拍板的点。
+- **仓库统一可以做，主要是归位，不需要重写。** 公共安装器、probe/logs 列表、GEM 菜单、打包脚本已经从 MHI2 仓库拿过来并改好（本 PR）；Q7 P3638 的 `er-rgi-card` 载荷现在就做成 `vehicles/` 适配，另开 PR（见 5.3）。第 5.5 节是主人已拍板的结论。
 
 ## 2. M.I.B. 支不支持 MHI2Q / P4212
 
@@ -42,8 +42,8 @@ M.I.B. GEM 菜单 `esd/Launcher-sda0.esd` 的备份项和在 MHI2Q 上的判断�
 |---|---|---|---|---|
 | Backup（约 5 分钟） | `apps/backup` | 原厂 EEPROM/持久区、RCC 镜像、版本信息；MHI2Q 跳过 `MMX_fs0` | 有 MHI2Q 判断 [已验证，读源码] | **做** |
 | backup plus → app.img to folder structure（10–20 分钟） | `backupplus -appf` | `on -f mmx cp -cr /net/mmx/mnt/app/*` 按文件拷 | 只读文件，不依赖分区号 [已验证，读源码] | **做**，这就是我们的「整盘」原厂系统 |
-| backup plus → special folders（5–10 分钟） | `-sf` | efs-system、efs-persist、mmx persist、序列号 | 只读 | 可做 |
-| backup plus → system folder（10–15 分钟） | `-sys` | `/mnt/system` | 只读 | 可做，时间够就做 |
+| backup plus → special folders（5–10 分钟） | `-sf` | efs-system、efs-persist、mmx persist、序列号 | 只读 | 不做（主人定：第一次只做上面两项） |
+| backup plus → system folder（10–15 分钟） | `-sys` | `/mnt/system` | 只读 | 不做（同上；SSH 那一趟装之前再做，见操作手册阶段 6） |
 | backup plus → app.img（10–20 分钟） | `-app` | `cat /dev/mnand0t177` | **没判 MHI2Q**，分区号是 MHI2 的；MHI2Q 上 `mnand0t177` 是不是 app 分区 [未验证] | **不做**，等 probe 的 `ls -l /dev` 看清分区再说 |
 | backup plus → ALL（45 分钟以上） | 包含 `-app` | 同上 | 同上 | **不做** |
 | MMX dump | `-mmx` | 未实现 | — | 不做 |
@@ -86,10 +86,10 @@ M.I.B. GEM 菜单 `esd/Launcher-sda0.esd` 的备份项和在 MHI2Q 上的判断�
 | `package/probe.list`、`package/logs.list` | probe、logs 读什么 | **本 PR 已加**，按 MHI2Q 路径 |
 | `package/mib/` | `custom.sh`、`command.sh`、GEM 菜单 `altscreen-vc.esd` | **本 PR 已加**（custom/command 与 MHI2 逐字相同） |
 | `tools/build_package.py` | 自动发现 `vehicles/*/*.profile`，按哈希把载荷放上卡 | **本 PR 已加**，新增 `--survey` |
-| `vehicles/<id>/<id>.profile` 等 | 每个适配一个目录 | 还没有；P4212 probe 回来再建 |
+| `vehicles/<id>/<id>.profile` 等 | 每个适配一个目录 | Q7 P3638 的 `vehicles/q7-p3638/` 在另一个 PR；`vehicles/mu1177/` probe 回来再建，现在不建载荷 |
 | `docs/vehicles/*.md` | 每台车一份档案 | Q7 P3638 已有；本 PR 加 B9 P4212 |
 | `ref/<车型>-<MU>-<train>/` | 本地证据，不进 Git | B9 用 `ref/b9-mu1177-p4212/` |
-| `package/Toolbox/` | 旧的 Toolbox 方案（luka V3.7） | 保留，不动 |
+| `package/Toolbox/` | 旧的 Toolbox 方案（luka V3.7，main 上是上游原版） | 本 PR 不动；处理办法见 Q7 归位 PR |
 
 ### 5.2 新车 B9 P4212 放哪个 id
 
@@ -99,15 +99,19 @@ M.I.B. GEM 菜单 `esd/Launcher-sda0.esd` 的备份项和在 MHI2Q 上的判断�
   - 路线 A：照 MHI2 仓库，从 `vehicles/mu1438/`（同为 AUG22、A4 B9、带中控屏、VC）复制，用 aberbic 系载荷。理由：硬件 1:1、HMI 很可能同样是 `LayoutMIB2HighB9`；MHI2 仓库在 A4 B9 上已经跑通。
   - 路线 B：把 Q7 P3638 的 luka 系载荷（`er-rgi-card`）做成 profile。理由：同是 MHI2Q ER，`libairplay` 偏移和 RGI 处理已经在 MHI2Q 上验证过。
   - [推断] 倾向 A：安装器、打包、仪表布局读取都是 MHI2 那一套，统一才有意义；B 的价值主要在偏移和 Identify hook 的知识，可以当补丁移植进 A。
+  - **已决定**：probe 回来再定，倾向 A。现在不建 `vehicles/mu1177/` 的载荷。
 
 ### 5.3 Q7 P3638 怎么归位
 
-Q7 的代码在远端 `er-p3638-fix4`、`er-rgi-dev`、`er-rgi-test1*`、`er-rgi-card`（头 `56f5c52`）上，是 Toolbox V3.7 方案，和 M.I.B. 安装器不兼容（安装器只认 profile + 载荷哈希）。建议：
+Q7 的代码在远端 `er-p3638-fix4`、`er-rgi-dev`、`er-rgi-test1*`、`er-rgi-card`（头 `56f5c52`）上，是 Toolbox V3.7 方案，和 M.I.B. 安装器不兼容（安装器只认 profile + 载荷哈希）。
 
-1. **现在不搬**。给 `er-rgi-card` 头打 tag（例如 `q7-p3638-fix6-card`），按 MHI2 的「车上装过的版本打 tag」规矩留档；`er-*` 分支保留，等 Q7 再上车时再决定。
-2. Q7 下次上车时同样先用 survey 卡 probe，得到 P3638 的指纹（档案里 MU 也还没记录）。
-3. 要把 Q7 纳入 M.I.B. 时，新建 `vehicles/mu0916/`（或 probe 读到的 MU），`put` 行列出 `er-rgi-card` 的产物（`libcarplay_altscreen.so`、`libcarplay_rgi_meta.so`、mirror 程序、HMI jar …），`old` 列写 probe 读到的原厂哈希。Toolbox 的安装脚本（`altscreen_install_transaction.sh` 等）里除拷贝外的动作（改 `dio_manager.json`、启动脚本）要逐条翻成 `put` 或适配自己的脚本，这部分工作量最大 [推断]。
-4. 已在车上装了 Toolbox 版的 Q7：先用 Toolbox 自己的 restore 还原，再换 M.I.B. 方案，避免两套东西同时改 `/mnt/app`。
+**已决定（主人）：现在就归位，不只打 tag。** 做法（另开 PR，基于本 PR 的分支）：
+
+1. 新建 `vehicles/q7-p3638/`。Q7 的 MU 没记录（兼容表里 P3638 有 MU0916、MU0917 两个），按 `mu<MU>` 起名做不到，先用临时 id `q7-p3638`；probe 读到 MU 后改名为 `mu0916` 或 `mu0917`。
+2. `put` 行列出 `er-rgi-card` 的产物（`libcarplay_altscreen.so`、`libcarplay_rgi_meta.so`、mirror 程序、`maneuver_render`、HMI jar …）。原厂指纹（`fp`）和被替换文件的原厂哈希（`old` 列）手里没有真实值，**不编**；profile 里标出缺什么，下次 Q7 上车用 survey 卡 probe 补齐，补齐前安装器会因为 profile 不完整而拒装。
+3. Toolbox 安装脚本里除拷贝外的动作（改 `dio_manager.json`、启动脚本）逐条翻成 `put` 或适配自己的脚本 [推断，工作量最大的部分]。
+4. `er-*` 分支全部保留，不删。
+5. 已在车上装了 Toolbox 版的 Q7：先用 Toolbox 自己的 restore 还原，再换 M.I.B. 方案，避免两套东西同时改 `/mnt/app`。
 
 ### 5.4 从 MHI2 拿什么、改什么
 
@@ -122,13 +126,13 @@ Q7 的代码在远端 `er-p3638-fix4`、`er-rgi-dev`、`er-rgi-test1*`、`er-rgi
 | `native/patches`、`vehicles/mu1438/` 的 HMI 补丁 | probe 后决定 | 原厂类哈希锁定，P4212 的 `lsd.jxe` 不同就要重做 |
 | 模拟器（QEMU MU1438） | 暂不拿 | 需要 P4212 固件镜像 |
 
-### 5.5 要主人拍板
+### 5.5 已决定（主人，2026-12-14）
 
-1. **第一次上车备份范围**：建议只做 Backup + `app.img to folder structure`（+ special folders、system folder），**不做 `-app` / ALL**。同意吗？
-2. **适配路线**：A（MHI2 aberbic 系）还是 B（Q7 luka 系）？建议 probe 回来再定，倾向 A。
-3. **Q7 归位时机**：现在只打 tag，等 Q7 再上车再做成 `vehicles/` 适配？
-4. **id 命名**：`mu1177` 按 MHI2 规矩；如果主人想在名字里带 MHI2Q 以免和 MHI2 仓库混淆，可以用 `q-mu1177`。
-5. **SSH**：MHI2 的阶段 2.6 会改 `inetd.conf`/pf，本次排除。以后要不要装？
+1. **第一次上车备份范围**：只做 Backup + `app.img to folder structure`。**不做 `-app` / ALL**（也不做 special folders、system folder）。
+2. **适配路线**：probe 回来再定，倾向 A（从 MHI2 的 `vehicles/mu1438/` 复制）。现在不建 `vehicles/mu1177/` 的载荷。
+3. **Q7 P3638**：现在就归位成 `vehicles/` 适配，不只打 tag（见 5.3，另开 PR）。
+4. **新车 id**：`mu1177`。
+5. **SSH**：以后要装，放在第二次上车（操作手册阶段 6，会改 `inetd.conf` 和 pf，写了回滚）。这次的勘察卡不装。
 
 ## 6. 风险和退路
 

@@ -23,7 +23,8 @@
 
 ## 2. 适配
 
-- 适配 id 计划为 `vehicles/mu1177/`，probe 回来后建。
+- 适配 id 定为 `vehicles/mu1177/`（主人 2026-12-14 定）。现在不建载荷；probe 回来再定路线，倾向从 MHI2 仓库的 `vehicles/mu1438/` 复制（路线 A）。
+- 上车计划：第一次上车只装 M.I.B.、做 Backup + `app.img to folder structure` 备份、probe、logs；第二次上车装 SSH（操作手册阶段 6）。
 - 本地证据：`ref/b9-mu1177-p4212/`（不进 Git）。
 
 ## 3. 记录
@@ -37,3 +38,5 @@
 1. 车型、年款、VIN、车机零件号、仪表类型和布局。
 2. M.I.B. Launcher 能否装上，是否出 SVM 5F。
 3. probe 结果：指纹、HMI 变体、布局类、NvSS 输出、`libairplay` 偏移、RGI 数组、pf 规则、`/dev` 分区（决定以后能否用 M.I.B. 的 `app.img` 备份）。
+4. 适配路线 A / B（probe 后定，倾向 A）。
+5. SSH 装得上、热点不受影响（第二次上车）。

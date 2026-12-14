@@ -1,8 +1,9 @@
-# 操作手册：B9（MHI2Q_ER_AUG22_P4212 / MU1177）第一次上车——装 M.I.B.、备份、probe
+# 操作手册：B9（MHI2Q_ER_AUG22_P4212 / MU1177）——第一次上车装 M.I.B.、备份、probe；第二次上车装 SSH
 
 - 日期：2026-12-14
 - 目标车：Audi B9 平台（具体车型 [待确认]），车机 `MHI2Q_ER_AUG22_P4212` / MU1177
-- 这一趟**不改车机原厂功能**：只装 M.I.B.、备份原厂系统、跑 probe、拉日志。不打补丁、不装 SSH、不装 AltScreen
+- 第一次上车（阶段 1–5）**不改车机原厂功能**：只装 M.I.B.、备份原厂系统、跑 probe、拉日志。不打补丁、不装 SSH、不装 AltScreen
+- 第二次上车（阶段 6）装 SSH：会改 `/mnt/system/etc/inetd.conf` 和 pf 防火墙配置，有回滚步骤。勘察卡本身不变、不装 SSH；阶段 6 只在同一张 M.I.B. 卡上加一把公钥（6.2）
 - 格式照 MHI2 仓库 `docs/operation-manual.md`；背景和取舍见 [mhi2q-mib-unification.md](mhi2q-mib-unification.md)
 
 | 标记 | 含义 |
@@ -15,8 +16,9 @@
 
 1. M.I.B. 的兼容表列了 P4212/MU1177 [社区]，但本项目没人在 MHI2Q 上装过 M.I.B. [未验证]。装不上就停，不硬做。
 2. 卡上只有 M.I.B. 本体 + 本仓库的 survey 卡：GEM 里 `altscreen-vc` 只有 `probe`、`logs` 两个按钮，卡上没有任何载荷和 profile [已验证，Mac]。
-3. 备份只选「Backup」和「backup plus → app.img to folder structure」，可加 special folders、system folder。**不选 `app.img` 和 `ALL`**（它们按 MHI2 的分区号读 `/dev/mnand0t177`，MHI2Q 上没核对）。
+3. 备份只选「Backup」和「backup plus → app.img to folder structure」（主人已定）。**不选 `app.img` 和 `ALL`**（它们按 MHI2 的分区号读 `/dev/mnand0t177`，MHI2Q 上没核对），special folders、system folder 这一趟也不做。
 4. 回来后证据全部放 `ref/b9-mu1177-p4212/`。
+5. SSH 是第二次上车的事（阶段 6），等第一次的证据看完再去。
 
 | 阶段 | 做什么 | 能不能撤销 |
 |---|---|---|
@@ -25,6 +27,7 @@
 | 3 | 备份 | 只读 |
 | 4 | probe、logs | 只读 |
 | 5 | 卡拿回 Mac，存证据 | — |
+| 6（第二次上车） | 备份 system folder，装 SSH | 改 `inetd.conf`、pf；能回滚（6.5） |
 
 ## 全程通用规则
 
@@ -121,8 +124,7 @@ GEM → `m.i.b.` → 备份菜单（Backup / backup plus）。每项开始后看
 |---|---|---|---|
 | 1 | **Backup** | 5 分钟 | 是 |
 | 2 | backup plus → **app.img to folder structure** | 10–20 分钟 | 是 |
-| 3 | backup plus → special folders | 5–10 分钟 | 时间够就做 |
-| 4 | backup plus → system folder | 10–15 分钟 | 时间够就做 |
+| — | backup plus → special folders、system folder | — | 这一趟不做（system folder 放到阶段 6 装 SSH 之前） |
 | — | backup plus → **app.img**、**ALL**、MMX | — | **不做** |
 
 - 成功：输出最后是完成提示，没有 `ERROR`。卡上 `backup/` 下出现以 MU 号命名的目录 [社区]。
@@ -176,3 +178,83 @@ cp /Volumes/MIB/mod/altscreen/LAST.txt $D/
 - [ ] probe、logs 都是 `rc=0`，`reports/` 下有 `summary.txt`、`cmd/`、`files/`
 - [ ] REM 版本页照片
 - [ ] 证据在 `ref/b9-mu1177-p4212/`，另有一份异地副本
+
+---
+
+## 阶段 6：第二次上车——装 SSH
+
+前提：阶段 1–5 做完，证据看过，M.I.B. 在这台车上能用。照 MHI2 仓库 `operation-manual.md` 的 2.6，按 MHI2Q 改。下面说的脚本行为都来自 M.I.B. V3.8.0 源码 `mod/sshd/scripts/sshd_install.sh` 和 `apps/sshd` [已验证，读源码]；在 MHI2Q 上跑 [未验证]。
+
+### 6.1 它会改什么
+
+| 位置 | 改动 | 原厂备份 |
+|---|---|---|
+| `/mnt/app/eso/hmi/engdefs/scripts/ssh/` | 新建：sshd、ssh 工具、`sshd_config`、主机密钥（rsa 1024、dsa） | 原来没有 |
+| `/mnt/app/root/.ssh/authorized_keys` | 新建：从卡上 `Custom/id_rsa.pub` 拷来 | 原来有没有，看阶段 3 的 `app.img to folder structure` 备份 |
+| `/mnt/app/root/.profile`、`/mnt/app/root/scp` | 新建（`.profile` 整个覆盖） | 同上 |
+| `/mnt/system/etc/inetd.conf` | 删掉含 `sshd` 的行，末尾加一行 `ssh stream tcp nowait root …/start_sshd in.sshd` | 首次装时自动存 `inetd.conf.bu` |
+| `/mnt/system/etc/pf*.conf`（只改含 `$wlan_if` 的） | 在 DNS 放行那段下面插 `pass in quick on $wlan_if proto tcp … port 22`：只在车机 Wi-Fi 热点上开 22 口 | 首次装时自动存 `<文件>.bu` |
+| 运行中 | `pfctl -ef /mnt/system/etc/pf.conf` 重载防火墙；重启 `inetd` | — |
+
+MHI2Q 的路径：脚本用的 `/net/mmx/mnt/app`、`/net/mmx/mnt/system`、`/mnt/app/armle/sbin/pfctl` 和 MHI2 相同。阶段 4 的 probe 已拷回 `pf*.conf`、读了 `pfctl -sr`；装之前在 `ref/b9-mu1177-p4212/reports/` 里确认：有 `/mnt/system/etc/pf.conf`、至少一个 `pf*.conf` 里有 `$wlan_if`、`pfctl` 在 `/mnt/app/armle/sbin/`。任一条不对：**不装**，回来改方案。
+
+### 6.2 做卡（Mac）
+
+用阶段 1 的同一张 M.I.B. 卡（V3.8.0，卡上已有 `mod/sshd/`）。
+
+```sh
+ssh-keygen -t rsa -b 2048 -f ~/.ssh/mib_rsa -N ''
+mkdir -p /Volumes/MIB/Custom
+cp ~/.ssh/mib_rsa.pub /Volumes/MIB/Custom/id_rsa.pub
+ls /Volumes/MIB/mod/sshd/scripts/sshd_install.sh
+diskutil eject /Volumes/MIB
+```
+
+卡上有没有 survey 卡（`mod/altscreen/`）都行，阶段 6 不用它。
+
+### 6.3 车上
+
+1. 先备份：GEM → `m.i.b.` → backup plus → **system folder**（10–15 分钟）。这份里有原版 `inetd.conf` 和 `pf*.conf`，是 `.bu` 之外的第二份原厂副本。
+2. GEM → `m.i.b.` → **Advanced Settings → Install SSHD** → 下一页 **install SSHD server on unit** [菜单位置读自 `esd/Launcher-sda0.esd`，车上未验证]。
+3. 成功时输出里有 `SSH public key installed from …`、`Updated /net/mmx/mnt/system/etc/pf….conf (WiFi-only SSH access)`、`Reloaded pf.conf with wlan rules`、最后 `Done.`。
+   - 看到 `SSH public key not at SD/Custom/id_rsa.pub - password login only`：卡上的公钥没放对，按 6.5 回滚后重做。
+   - 没有任何 `Updated … pf` 行：没有含 `$wlan_if` 的 pf 文件，22 口没开；拍照，回来看。
+4. MMI 里打开 Wi-Fi 热点，Mac 连上。车机地址 = Mac 拿到的网关（`route -n get default`）。
+
+### 6.4 Mac 上连
+
+`~/.ssh/config`：
+
+```
+Host mib
+  HostName <车机地址>
+  User root
+  IdentityFile ~/.ssh/mib_rsa
+  HostKeyAlgorithms +ssh-rsa
+  PubkeyAcceptedAlgorithms +ssh-rsa
+```
+
+```sh
+ssh mib 'uname -a'      # 应是 QNX mmx 6.5.0 …（MHI2Q 上的输出 [未验证]）
+```
+
+验收：
+- [ ] `ssh mib` 能登录
+- [ ] 热点上手机能正常上网（pf 重载没打断热点的 NAT）
+- [ ] CarPlay、收音机、导航、仪表正常；5F 没有新故障码
+- [ ] system folder 备份已拷到 `ref/b9-mu1177-p4212/mib-backup/`
+
+### 6.5 回滚
+
+M.I.B. 的 GEM 菜单里**没有**卸载 SSH 的项 [已验证，读 `esd/Launcher-sda0.esd`]；卸载在 `apps/sshd -u`。它做的事：删 `engdefs/scripts/ssh/`、`/mnt/app/root/scp*`、`.profile`、`.ssh`；`inetd.conf.bu` → `inetd.conf`；每个 `pf*.conf.bu` → `pf*.conf`；`pfctl -ef /mnt/system/etc/pf.conf` 重载。
+
+- SSH 还能连：卡插在车上，
+
+  ```sh
+  ssh mib 'sh /net/mmx/fs/sda0/apps/sshd -u'
+  ```
+
+  输出最后是 `sshd now uninstalled!` [未验证]。然后重启车机（6.3 之前的状态即恢复；inetd 重启后就不再起 sshd）。
+- SSH 连不上：需要另一条 shell 路径。用 GEM → `m.i.b.` → Advanced Settings → Run Custom Script，卡上的 `mod/custom.sh` 临时换成一行 `sh /net/mmx/fs/sda0/apps/sshd -u` [未验证]；做完把原来的 `custom.sh` 换回来。
+- 注意：`-u` 会删 `/mnt/app/root/.profile` 和 `.ssh`。如果阶段 3 的备份显示原厂本来就有这两个，回滚后从备份拷回。
+- `.bu` 也丢了：用 6.3 第 1 步的 system folder 备份手工拷回 `inetd.conf`、`pf*.conf`。
