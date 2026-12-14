@@ -132,77 +132,8 @@ flowchart LR
 3. 编完先做「不改源码重编 = 官方二进制」的逐字节核对，再比 ER 版的指令差异，差异要和预期完全一致。
 4. 每个测试包用独立的绿菜单版本号，并写进 `SHA256SUMS-SD.txt`。
 
-## 6. 归位：`vehicles/q7-p3638/`（2026-12-14）
-
-按 [MHI2Q 统一方案](../mhi2q-mib-unification.md) 5.3，把 `er-rgi-card`（`56f5c52`）的载荷做成 M.I.B. 安装器的适配。`er-*` 分支不删。
-
-- **临时 id `q7-p3638`**：MU 号没记录，`mu<MU>` 起不了名；probe 读到 MU 后改名。
-- **原生库可复现**：`vehicles/q7-p3638/build_native.sh` 在 `main` 源码上打 3 个补丁（01 libairplay 偏移 + 仪表基础 URL；02 Identify 登记 + clang shim；03 退回 292 mm 面板尺寸，因为车上跑的是改尺寸前的代码），Docker `altscreen-clang19:local`（Debian clang/LLD 19.1.7）编出的 `libcarplay_altscreen.so`（`939b42a0…`）、`libcarplay_rgi_meta.so`（`e687060a…`）和 `er-rgi-card` 逐字节一致 [Mac]。
-- **HMI jar 原样带**：`hmi/src` 和 `er-rgi-card` 一致，但重编要 P3638 的原厂 lsd 类（`ref/q7-p3638/lsd-stock.jar`，从备份的 `/ifs/lsd.jxe` 转），现在没有；`build_hmi.sh` 没跑通过 [未验证]。
-- **profile 不能装，故意的**：
-  1. 没有 `fp` 行。P3638 原厂文件指纹从没记录，不编造；没有 `fp` 时安装器选不中这个 profile，`check`/`install` 会拒绝。补法：下次上车用 survey 卡（`tools/build_package.py --survey`）跑 probe，把报告里 `/ifs/lsd.jxe`、`lsd.sh`、`libairplay.so`、`libnvss_video.so` 等的 sha256 填成 `fp` 行。
-  2. Toolbox 安装器还改 `/mnt/system` 下四个文件；主人定了「学 MHI2，不碰 `/mnt/system`」，各项替代做法见第 7 节。
-- **旧 Toolbox/GEM 方式**：`package/Toolbox/` 原样保留，在 profile 补齐之前它仍是 Q7 唯一能装的方式；车上若装过 Toolbox 版，换 M.I.B. 版之前先用 Toolbox 的 `RESTORE ORIGINAL` 还原。
-
-## 7. 不碰 `/mnt/system`：Toolbox 四处改动的替代（2026-12-14）
-
-主人定的规矩：学 MHI2（`~/Repos/MHI2-CarPlay-AltScreen/vehicles/mu1438/mu1438.profile` 开头写明「nothing on /mnt/system」），Q7 的 M.I.B. 版不往 `/mnt/system` 写任何文件。Toolbox 安装器（`er-rgi-card` 的 `altscreen_install_transaction.sh`、`start_mmi_cockpit_carplay_rx_test.sh`）改了下面四处，逐项处理如下。
-
-| Toolbox 改的 | 作用 | M.I.B. 版怎么做 | 现状 | 依据 |
-|---|---|---|---|---|
-| `/mnt/system/etc/pf.conf` 加 6031 放行 | 放行 iPhone→车机的 111 视频流 | **不加**。hook 自带运行时回退 | 现在就能用 | 见 7.1 |
-| `/mnt/system/etc/eso/production/dio_manager.json` | 登记 RGI 消息 | **不改**。P3638 没有 RGI 数组，Toolbox 本来也不改（`NO_ARRAYS`） | 现在就能用 | 3.2 节 [已验证，实车日志] |
-| `/mnt/system/etc/eso/production/smartphone_integrator.json` 加 LD preload | 让 `dio_manager` 加载两个 hook 库 | 改成给 `/mnt/app/eso/bin/apps/dio_manager` 嫁接一个 `DT_NEEDED`（MHI2 做法） | 缺原厂 `dio_manager` + 一个原生补丁 | 见 7.2 |
-| `/mnt/system/etc/boot/startup.sh` 加自启动块 | 开机拉起 `stream_supervisor.sh` | 改成 hook 库在 CarPlay 进程里拉起（MHI2 `cluster_supervisor` 做法） | 缺一个原生补丁 | 见 7.3 |
-
-结论：防火墙和 `dio_manager.json` 两项现在就不需要 `/mnt/system`；加载和自启动两项能做到，但要 probe 拿回原厂 `dio_manager` 并加原生补丁，**这次没有硬做**，原因见 7.4。
-
-### 7.1 6031 端口：不需要 `pf.conf`
-
-- **谁用 6031**：iPhone 经 `carplay0`（跨设备）连车机上 hook 开的 111 数据端口，不是本机回环。`native/altscreen_hook/p1404_firewall.h:19-23` 定义 `P1404_ALT111_FIXED_DATA_PORT 6031u`；规则是 `pass in quick on carplay0 proto tcp from any to any port = %u keep state`（`native/altscreen_hook/p1404_firewall.c`）[已验证，读源码]。本机回环的只有 RGI 总线 `127.0.0.1:19810`（`native/rgi_native/src/framework/bus_protocol.h:58`）和镜像租约（`native/mirror_display/src/stream_supervisor_lease.h:27`），回环不过 pf，不用放行。
-- **没有静态规则时**：`native/altscreen_hook/p1404_private111_backend.c:615-650` 先查 `/etc/pf.conf` 里有没有 6031 静态规则；没有就记 `mode=dynamic_fallback ... reason=static_rule_not_loaded`，改开临时端口，用 `pfctl -sr` 取当前规则、插入只放行这个端口的一条、`pfctl -f /tmp/carplay_alt111_pf_<pid>_<port>.conf` 加载，流关掉时撤掉。全在内存和 `/tmp`，不落盘 [已验证，读源码]。`er-rgi-card` 的安装器自己也把「没有静态规则」当成可接受（`firewall=runtime_fallback`，`STATIC_FIREWALL_RULE_ABSENT` 只是 WARN）[已验证，读源码]。
-- **Q7 上跑过**：Fix4 那几版实车包（`399a89c`、`0df3cb9` RGI-TEST1、`7a7c356`）还没有固定 6031，只走运行时规则，实车可用 [推断：由实车可用推出，当时日志没逐行核对这一项]。
-- **代价**：上游加固定 6031 是为了两个已知问题：`97a4ba5`（冷启动时 `pfctl` 超时导致仪表黑屏）、`5afac40`（LTE 换 IP 重载规则时仪表流被切断）。不写 `pf.conf` 就回到这两个风险 [推断，Q7 上没复现过]。
-- **以后可选的更稳做法（MHI2 patch 01 思路）**：把 111 端口换成原厂 `carplay0` 规则已经放行的端口（MHU1438 是 6000，见 `~/Repos/MHI2-CarPlay-AltScreen/docs/altscreen-vc-package.md:29-36`），既不写 `pf.conf` 也不在运行时跑 `pfctl`。P3638 放行哪些端口不知道 [未验证]，要 probe 的 `pf-rules`（`pfctl -sr`）和 `copy /etc/pf*.conf` 结果（`package/probe.list:44,73-74`）定。
-
-### 7.2 hook 加载：嫁接 `dio_manager`，不改 `smartphone_integrator.json`
-
-- 宿主进程是 `dio_manager`（每次连手机由 `smartphone_integrator` 拉起；`native/altscreen_hook/p1404_abi.h:24-40` 默认路径 `/mnt/app/eso/bin/apps/dio_manager`）。
-- MHI2 做法：`~/Repos/MHI2-CarPlay-AltScreen/vehicles/mu1339/native/tt_patch_loader.py` 把编译机留下的 `DT_RPATH` 标签和字符串改成一条额外的 `DT_NEEDED`，补丁锁定原厂哈希；补好的 `dio_manager` 作为 profile 最后一条 `put`，`old` = 原厂 sha（`mu1339.profile:29`）。文件在 `/mnt/app`，引擎允许写（`package/altscreen.sh:231`），`restore` 会放回原厂文件。
-- Q7 的问题：
-  1. 没有 P3638 原厂 `dio_manager`，补不了也算不出 `old` 哈希。probe 会 `hash` 和 `copy` 它（`package/probe.list:14,85`）。
-  2. 只有一个空位，Q7 要加载两个库（`libcarplay_altscreen.so`、`libcarplay_rgi_meta.so`）。要么让 `libcarplay_altscreen.so` 启动时 `dlopen` 后者（原生补丁 04），要么找第二个空位 [未验证，要看原厂二进制]。
-
-### 7.3 自启动：hook 拉起 supervisor，不改 `startup.sh`
-
-- Toolbox 的块（`start_mmi_cockpit_carplay_rx_test.sh:493-509`）：开机时若有 `/mnt/app/root/carplay-altscreen/state/basevideo3.enabled`，后台跑 `stream_supervisor.sh`。`stream_supervisor.sh` 本身只是等 hook 写出 `/tmp/altscreen-private111.stream-ready` 再跑 `start_vehicle.sh` [已验证，读源码]。也就是说真正的触发点本来就是 hook。
-- MHI2 做法：hook 库从 CarPlay 进程里拉起 `cluster_supervisor.sh`，随 CarPlay 父进程退出（`mu1438.profile`）。MHI2Q 的 hook 现在只 `spawnl` 了 dmdt（`p1404_cockpit_native.c:463-469`），没有拉 supervisor，所以要加原生补丁（与 7.2 的补丁 04 合并）：hook 首次进入 111 流程时、`basevideo3.enabled` 存在才 spawn `stream_supervisor.sh`，带单实例锁。
-- 另一条路（HMI jar 开机就被 J9 加载）也行，但 `build_hmi.sh` 要原厂 lsd 类，现在编不了。
-
-### 7.4 为什么这次没硬做
-
-- 7.2 没有原厂 `dio_manager` 就做不出可安装的文件；编造哈希违反「fp 不编造」。
-- 补丁 04 会改 `libcarplay_altscreen.so`，它就不再和实车验证过的 `er-rgi-card` 逐字节一致（`939b42a0…`）。在没有上车验证前，宁可让 profile 保持「不能装」，也不放一个没测过的库。
-- profile 本来就没有 `fp` 行，安装器选不中它，所以现在不完整不会误装。
-
-### 7.5 下次上车要做的（survey 卡，只读）
-
-1. probe 报告里取：`dio_manager`、`smartphone_integrator`、`/ifs/lsd.jxe`、`libairplay.so`、`libnvss_video.so` 的 sha256 → `fp` 行和 `dio_manager` 的 `old` 哈希。
-2. `files/` 里的 `dio_manager` 放到 `ref/q7-p3638/`，给嫁接脚本用；`/etc/pf*.conf` 和 `pf-rules` 决定是否换端口（7.1）。
-3. `files/` 里的 `startup.sh` 和 `production/*.json` 看车上是不是还留着 Toolbox 的改动（`# BEGIN ALT111 BASEVIDEO3 AUTOSTART`、`altscreen_preload`）。
-
-### 7.6 和 Toolbox 版的差别、回滚
 ## 6. 以后怎么办（主人，2026-12-14）
 
-| | Toolbox 版 | M.I.B. 版（本目录） |
-|---|---|---|
-| 写 `/mnt/system` | 4 个文件 | 无 |
-| 防火墙 | 静态 6031（开机加载） | 运行时临时规则（只在内存） |
-| hook 加载 | LD preload（json） | `dio_manager` 嫁接（`/mnt/app`） |
-| 自启动 | `startup.sh` | hook 拉起 |
-| 回滚 | Toolbox `RESTORE ORIGINAL` | M.I.B. 里 AltScreen VC → `restore`（按安装记录放回 `/mnt/app` 原文件；新增文件移进备份目录改名 `.disabled`，`package/altscreen.sh:326-336`），`/mnt/system` 无需回滚 |
 这套 Toolbox/GEM 方案（`package/Toolbox/`、`er-*` 分支）原样保留，不改造成 M.I.B. 适配。以后再遇到 Q7 或相近的 MHI2Q ER 固件，用 M.I.B. 从零开发成 `vehicles/<id>/` 适配；M.I.B. 版在车上可用之后，删掉这套 Toolbox 方案。见 [MHI2Q 统一方案](../mhi2q-mib-unification.md) 5.3。
 
-- 车上装过 Toolbox 版的，先用 Toolbox `RESTORE ORIGINAL` 去掉那 4 处改动，再装 M.I.B. 版；不然 LD preload 和 `dio_manager` 嫁接会让 hook 加载两次。
-- 运行时防火墙规则断电即失，没有要回滚的东西。
 曾经试过的移植（`vehicles/q7-p3638/`，补丁 01–03 可逐字节复现 `er-rgi-card` 的两个库）留在 tag `archive/q7-p3638-mib-port`，只作参考。
