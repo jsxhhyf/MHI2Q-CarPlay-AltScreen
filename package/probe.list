@@ -1,0 +1,95 @@
+# What probe collects on an MHI2Q unit. Read-only on the unit; everything
+# lands on the SD card.
+# hash <path-or-glob>   sha256 + size into hashes.txt
+# copy <path-or-glob>   copy into files/<same path>
+# cmd  <name> <command> stdout+stderr into cmd/<name>.txt (no pipes, no redirects)
+# Paths: the ones the Q7 P3638 (MHI2Q_ER_AUG22_P3638) work used, plus the MHI2
+# ones; a path missing on this unit is skipped.  What each answers is in
+# docs/mhi2q-mib-unification.md, "probe 读什么".
+# Order matters: lsd.jxe (~60 MB) goes last so a full card still yields the rest.
+#
+# Fingerprint candidates: the files a profile fp line would pin.
+hash /ifs/lsd.jxe
+hash /mnt/app/eso/lib/libairplay.so
+hash /mnt/app/eso/bin/apps/dio_manager
+hash /mnt/app/eso/bin/apps/smartphone_integrator
+hash /mnt/app/eso/bin/apps/gal
+hash /mnt/app/eso/lib/libautoreceiver_qnx.so.1
+hash /mnt/app/armle/lib/libnvss_video.so
+hash /mnt/app/armle/lib/dll/ipod-drvr-iap2.so
+hash /mnt/app/armle/usr/lib/libNmeBaseClasses.so
+hash /eso/lib/libNmeBaseClasses.so
+hash /lib/libKD.so
+hash /proc/boot/libKD.so
+hash /mnt/app/eso/hmi/lsd/lsd.sh
+hash /mnt/app/eso/hmi/lsd/jars/*
+hash /mnt/system/etc/eso/production/*
+hash /mnt/system/etc/boot/startup.sh
+hash /mnt/app/root/lib-target/*
+#
+# Train, MU and hardware: which software and which board this is.
+cmd uname uname -a
+cmd ls-shmem-mmx ls -l /dev/shmem
+cmd ls-shmem-rcc ls -l /net/rcc/dev/shmem
+cmd ls-net ls -l /net
+cmd ls-dev ls -l /dev
+cmd ls-fs ls -l /fs
+cmd df df -k
+cmd ls-ifs ls -l /ifs
+cmd ls-proc-boot ls -l /proc/boot
+#
+# Processes, network, firewall: what runs a CarPlay session here.
+cmd pidin pidin ar
+cmd pidin-dio pidin -p dio_manager mem
+cmd pf-rules pfctl -sr
+cmd pf-nat pfctl -sn
+cmd ifconfig ifconfig -a
+#
+# Where things live: MHI2Q layout against MHI2.
+cmd ls-mnt ls -l /mnt
+cmd ls-app ls -l /mnt/app
+cmd ls-apps ls -l /mnt/app/eso/bin/apps
+cmd ls-eso-lib ls -l /mnt/app/eso/lib
+cmd ls-armle-lib ls -l /mnt/app/armle/lib
+cmd ls-lsd ls -lR /mnt/app/eso/hmi/lsd
+cmd ls-root ls -l /mnt/app/root
+cmd ls-lib-target ls -l /mnt/app/root/lib-target
+cmd ls-production ls -l /mnt/system/etc/eso/production
+cmd ls-system-etc ls -l /mnt/system/etc
+cmd ls-boot ls -l /mnt/system/etc/boot
+cmd ls-scripts ls -l /mnt/system/etc/scripts
+cmd ls-persist-app ls -l /mnt/persist/var/app
+cmd ls-etc-config ls -l /etc/system/config
+#
+# Small text files: versions, HMI start line (variant), display and
+# CarPlay configuration (dio_manager, displaymanager), boot script.
+copy /mnt/app/version_info.txt
+copy /mnt/app/img_ver.txt
+copy /ifs/version_info.txt
+copy /dev/shmem/version.txt
+copy /net/rcc/dev/shmem/version.txt
+copy /net/mmx/dev/shmem/version.txt
+copy /mnt/system/etc/eso/production/*
+copy /mnt/system/etc/pf*.conf
+copy /etc/pf*.conf
+copy /mnt/system/etc/boot/startup.sh
+copy /mnt/system/etc/scripts/*
+copy /etc/scripts/carplay_cleanup.sh
+copy /etc/system/config/*.conf
+copy /mnt/app/eso/hmi/lsd/*.sh
+copy /mnt/app/eso/hmi/lsd/*.properties
+copy /mnt/app/eso/hmi/lsd/*.txt
+#
+# Binaries the adaptation patches or hooks; analysed on the Mac.
+copy /mnt/app/eso/lib/libairplay.so
+copy /mnt/app/eso/bin/apps/dio_manager
+copy /mnt/app/eso/bin/apps/smartphone_integrator
+copy /mnt/app/armle/lib/libnvss_video.so
+copy /mnt/app/armle/lib/dll/ipod-drvr-iap2.so
+copy /mnt/app/armle/usr/lib/libNmeBaseClasses.so
+copy /lib/libKD.so
+copy /proc/boot/libKD.so
+#
+# HMI: the layout classes (LayoutMIB2High*) and cluster URLs are in here.
+copy /mnt/app/eso/hmi/lsd/jars/*
+copy /ifs/lsd.jxe

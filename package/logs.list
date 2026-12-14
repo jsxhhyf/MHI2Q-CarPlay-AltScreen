@@ -1,0 +1,18 @@
+# What logs collects on an MHI2Q unit: the run-time logs.  They live in
+# /tmp, which is RAM, so run this right after the problem shows, before
+# the MMI restarts.  Same format as probe.list.  Read-only on the unit.
+copy /tmp/altscreen-vc.log
+copy /tmp/CinemoDioManager.log
+copy /tmp/*.log
+copy /tmp/*.txt
+cmd ls-tmp ls -l /tmp/
+cmd pidin pidin ar
+cmd slog sloginfo
+cmd pps-iap2 ls -lR /ramdisk/pps/iap2/
+hash /mnt/app/eso/hmi/lsd/jars/*
+hash /mnt/app/eso/lib/libairplay.so
+hash /mnt/app/eso/bin/apps/dio_manager
+hash /mnt/app/eso/bin/apps/gal
+hash /mnt/system/etc/eso/production/*
+hash /mnt/app/armle/usr/sbin/mm-ipod
+hash /mnt/app/armle/lib/dll/ipod-drvr-iap2.so
