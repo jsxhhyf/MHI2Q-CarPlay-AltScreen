@@ -1,0 +1,1100 @@
+diff --git a/native/rgi_native/qnxrt/aeabi_div.c b/native/rgi_native/qnxrt/aeabi_div.c
+new file mode 100644
+index 0000000..80ef08c
+--- /dev/null
++++ b/native/rgi_native/qnxrt/aeabi_div.c
+@@ -0,0 +1,74 @@
++/*
++ * Integer division helpers for the clang build of libcarplay_rgi_meta.so.
++ *
++ * The SDP reference links __aeabi_idiv(__divsi3), __aeabi_idivmod and
++ * __aeabi_uldivmod statically from libgcc.a and imports only __aeabi_uidiv /
++ * __aeabi_uidivmod from the vehicle libc.so.3.  Nothing proves libc exports the
++ * signed or 64-bit helpers, so this build defines them locally (hidden, never
++ * exported) and leans only on the proven unsigned 32-bit import.
++ *
++ * Signatures follow the ARM RTABI: __aeabi_idivmod returns {quot r0, rem r1};
++ * __aeabi_uldivmod returns {quot r0:r1, rem r2:r3}.  Nothing here is on a hot
++ * path (stb_image header parsing and one call in hook_framework_init).
++ */
++#include <stdint.h>
++
++#define QRT_HIDDEN __attribute__((visibility("hidden")))
++
++static uint32_t qrt_abs(int32_t v)
++{
++    return v < 0 ? 0u - (uint32_t)v : (uint32_t)v;
++}
++
++QRT_HIDDEN int32_t __aeabi_idiv(int32_t n, int32_t d)
++{
++    uint32_t q = qrt_abs(n) / qrt_abs(d);   /* -> imported __aeabi_uidiv */
++    return (n ^ d) < 0 ? (int32_t)(0u - q) : (int32_t)q;
++}
++
++/* A 64-bit return value travels in r0 (low) and r1 (high). */
++QRT_HIDDEN uint64_t __aeabi_idivmod(int32_t n, int32_t d)
++{
++    int32_t q = __aeabi_idiv(n, d);
++    uint32_t r = (uint32_t)n - (uint32_t)q * (uint32_t)d;
++    return ((uint64_t)r << 32) | (uint32_t)q;
++}
++
++/* Restoring shift-subtract division.  carry keeps the result exact when
++ * d > 2^63 and the partial remainder's top bit is shifted out.  d == 0 yields
++ * q = ~0 and r = n, matching no particular libgcc behaviour; callers never
++ * divide by zero. */
++QRT_HIDDEN uint64_t qrt_udivmoddi4(uint64_t n, uint64_t d, uint64_t *rem)
++{
++    uint64_t q = 0, r = 0;
++    int i;
++
++    for (i = 63; i >= 0; i--) {
++        uint64_t carry = r >> 63;
++        r = (r << 1) | ((n >> i) & 1u);
++        if (carry || r >= d) {
++            r -= d;
++            q |= (uint64_t)1 << i;
++        }
++    }
++    if (d == 0)
++        r = n;
++    *rem = r;
++    return q;
++}
++
++/* n in r0:r1, d in r2:r3.  qrt_udivmoddi4 takes the remainder pointer as its
++ * fifth argument word at [sp]; the remainder itself lives at [sp, #8].  sp
++ * stays 8-byte aligned throughout (push 8 + sub 16). */
++__attribute__((naked)) QRT_HIDDEN void __aeabi_uldivmod(void)
++{
++    __asm__ volatile(
++        "push   {r4, lr}\n\t"
++        "sub    sp, sp, #16\n\t"
++        "add    r4, sp, #8\n\t"
++        "str    r4, [sp]\n\t"
++        "bl     qrt_udivmoddi4\n\t"
++        "ldrd   r2, r3, [sp, #8]\n\t"
++        "add    sp, sp, #16\n\t"
++        "pop    {r4, pc}\n\t");
++}
+diff --git a/native/rgi_native/qnxshim/README.md b/native/rgi_native/qnxshim/README.md
+new file mode 100644
+index 0000000..5803203
+--- /dev/null
++++ b/native/rgi_native/qnxshim/README.md
+@@ -0,0 +1,32 @@
++# QNX 6.5 ARM shim headers for the clang build of libcarplay_rgi_meta.so
++
++`Tools/build_rgi_meta_clang.sh` compiles `rgi_native/src` with Debian clang 19
++and `-nostdinc`, using only these headers plus clang's freestanding ones
++(stdint, stddef, stdarg, stdbool, limits).  No QNX SDP is involved.
++
++Every layout and constant here is taken from the SDP-built reference
++`rgi_meta/libcarplay_rgi_meta.so` (GCC 8.5, full .symtab), never from Linux or
++memory.  The `ref:` comments name the evidence: a symbol size, initial .data
++words, or an instruction address in that binary.  Linux values are wrong for
++several of them (ENOTCONN is 257, sockaddr_in carries sin_len, O_CREAT is
++0x100), so do not "fix" a value without new target evidence.
++
++Only what rgi_native uses is declared; an unknown name fails the compile
++instead of silently picking a host value.
++
++`../qnxrt/aeabi_div.c` supplies `__aeabi_idiv`, `__aeabi_idivmod` and
++`__aeabi_uldivmod` locally.  The reference links them statically from
++libgcc.a; only `__aeabi_uidiv`/`__aeabi_uidivmod` are proven libc.so.3 exports.
++
++Checks (all inside `altscreen-clang19:local`, project at `/work`):
++
++    sh /work/Tools/build_rgi_meta_clang.sh
++    python3 -I /work/Tools/compare_rgi_meta_abi.py \
++        /work/Toolbox/carplay_alt_screen/rgi_meta/libcarplay_rgi_meta.so \
++        /work/Toolbox/carplay_alt_screen/dev-build/rgi-clang/libcarplay_rgi_meta.so
++    sh /work/Tools/test_qnxrt_aeabi.sh   # needs qemu-user (altscreen-clang19-qemu:local)
++
++The comparison checks exports, imports and symbol versions, DT_NEEDED, ARM ABI
++attributes and the size of every named data object (`g_fw` 0x570, `g_rgd`
++0x15498 embed all locks); every tolerated difference is listed with its reason
++in the script.
+diff --git a/native/rgi_native/qnxshim/arpa/inet.h b/native/rgi_native/qnxshim/arpa/inet.h
+new file mode 100644
+index 0000000..c1e5f86
+--- /dev/null
++++ b/native/rgi_native/qnxshim/arpa/inet.h
+@@ -0,0 +1,5 @@
++#ifndef QSHIM_ARPA_INET_H
++#define QSHIM_ARPA_INET_H
++#include <netinet/in.h>
++extern in_addr_t inet_addr(const char *cp);
++#endif
+diff --git a/native/rgi_native/qnxshim/assert.h b/native/rgi_native/qnxshim/assert.h
+new file mode 100644
+index 0000000..2f07b00
+--- /dev/null
++++ b/native/rgi_native/qnxshim/assert.h
+@@ -0,0 +1,10 @@
++#ifndef QSHIM_ASSERT_H
++#define QSHIM_ASSERT_H
++/* ref: stbi__jpeg_huff_decode @0x108cc -> __assert(expr, file, line, func). */
++extern void __assert(const char *expr, const char *file, unsigned line, const char *func);
++#ifdef NDEBUG
++#define assert(e) ((void)0)
++#else
++#define assert(e) ((e) ? (void)0 : __assert(#e, __FILE__, __LINE__, __func__))
++#endif
++#endif
+diff --git a/native/rgi_native/qnxshim/ctype.h b/native/rgi_native/qnxshim/ctype.h
+new file mode 100644
+index 0000000..8e7499e
+--- /dev/null
++++ b/native/rgi_native/qnxshim/ctype.h
+@@ -0,0 +1,5 @@
++#ifndef QSHIM_CTYPE_H
++#define QSHIM_CTYPE_H
++/* Included by common.h but no ctype function is used (the reference imports
++ * neither _Ctype nor any is*()).  Left empty on purpose. */
++#endif
+diff --git a/native/rgi_native/qnxshim/dlfcn.h b/native/rgi_native/qnxshim/dlfcn.h
+new file mode 100644
+index 0000000..e2571ea
+--- /dev/null
++++ b/native/rgi_native/qnxshim/dlfcn.h
+@@ -0,0 +1,7 @@
++#ifndef QSHIM_DLFCN_H
++#define QSHIM_DLFCN_H
++extern void *dlsym(void *handle, const char *name);
++/* QNX Neutrino handles, verified for the universal hook against libc.so.3. */
++#define RTLD_DEFAULT ((void *)-2L)
++#define RTLD_NEXT    ((void *)-3L)
++#endif
+diff --git a/native/rgi_native/qnxshim/errno.h b/native/rgi_native/qnxshim/errno.h
+new file mode 100644
+index 0000000..66c7076
+--- /dev/null
++++ b/native/rgi_native/qnxshim/errno.h
+@@ -0,0 +1,12 @@
++#ifndef QSHIM_ERRNO_H
++#define QSHIM_ERRNO_H
++extern int *__get_errno_ptr(void);
++#define errno (*__get_errno_ptr())
++#define EINTR      4    /* ref: read_all/write_all cmp #4 after __get_errno_ptr */
++#define EBUSY      16   /* ref: spa_signal_guard_install errno store */
++#define EEXIST     17   /* ref: ensure_dir cmp #17 */
++#define EINVAL     22   /* ref: spa_signal_guard_install errno store */
++#define ENOSPC     28   /* ref: spa_signal_guard_install errno store */
++#define ENOTCONN   257  /* ref: send_frame @0x2eb8 movw #257 (Linux is 57) */
++#define ETIMEDOUT  260  /* ref: hook_framework_shutdown cmp #260 */
++#endif
+diff --git a/native/rgi_native/qnxshim/fcntl.h b/native/rgi_native/qnxshim/fcntl.h
+new file mode 100644
+index 0000000..7a0be18
+--- /dev/null
++++ b/native/rgi_native/qnxshim/fcntl.h
+@@ -0,0 +1,11 @@
++#ifndef QSHIM_FCNTL_H
++#define QSHIM_FCNTL_H
++/* ref: open() flags 0x301 = WRONLY|CREAT|TRUNC, 0x109 = WRONLY|CREAT|APPEND,
++ * 0 = RDONLY (log_writer_main @0x1994/@0x19bc, hook_process_is_dio_manager). */
++#define O_RDONLY 0
++#define O_WRONLY 1
++#define O_APPEND 0x0008
++#define O_CREAT  0x0100
++#define O_TRUNC  0x0200
++extern int open(const char *path, int oflag, ...);
++#endif
+diff --git a/native/rgi_native/qnxshim/netinet/in.h b/native/rgi_native/qnxshim/netinet/in.h
+new file mode 100644
+index 0000000..74b8313
+--- /dev/null
++++ b/native/rgi_native/qnxshim/netinet/in.h
+@@ -0,0 +1,30 @@
++#ifndef QSHIM_NETINET_IN_H
++#define QSHIM_NETINET_IN_H
++/* ref: connector_main @0x3620..0x364c: family byte at +1 (sin_len at +0),
++ * port halfword at +2, inet_addr() result at +4, connect(..., 16). */
++#include <stddef.h>
++#include <stdint.h>
++#include <sys/socket.h>
++typedef uint32_t in_addr_t;
++typedef uint16_t in_port_t;
++struct in_addr { in_addr_t s_addr; };
++struct sockaddr_in {
++    uint8_t     sin_len;
++    sa_family_t sin_family;
++    in_port_t   sin_port;
++    struct in_addr sin_addr;
++    char        sin_zero[8];
++};
++#define QSHIM_IN_ASSERT(name, c) typedef char qshim_in_assert_##name[(c) ? 1 : -1]
++QSHIM_IN_ASSERT(sockaddr_in_16, sizeof(struct sockaddr_in) == 16u);
++QSHIM_IN_ASSERT(family_1, offsetof(struct sockaddr_in, sin_family) == 1u);
++QSHIM_IN_ASSERT(port_2, offsetof(struct sockaddr_in, sin_port) == 2u);
++QSHIM_IN_ASSERT(addr_4, offsetof(struct sockaddr_in, sin_addr) == 4u);
++#undef QSHIM_IN_ASSERT
++#define IPPROTO_TCP 6   /* ref: setsockopt(fd, 6, 1, &one, 4) @0x35d8 */
++/* Little-endian target; QNX implements these as macros, nothing is imported. */
++#define htons(x) __builtin_bswap16((uint16_t)(x))
++#define ntohs(x) __builtin_bswap16((uint16_t)(x))
++#define htonl(x) __builtin_bswap32((uint32_t)(x))
++#define ntohl(x) __builtin_bswap32((uint32_t)(x))
++#endif
+diff --git a/native/rgi_native/qnxshim/netinet/tcp.h b/native/rgi_native/qnxshim/netinet/tcp.h
+new file mode 100644
+index 0000000..148cb62
+--- /dev/null
++++ b/native/rgi_native/qnxshim/netinet/tcp.h
+@@ -0,0 +1,4 @@
++#ifndef QSHIM_NETINET_TCP_H
++#define QSHIM_NETINET_TCP_H
++#define TCP_NODELAY 1   /* ref: setsockopt(fd, IPPROTO_TCP, 1, ...) @0x35ec */
++#endif
+diff --git a/native/rgi_native/qnxshim/pthread.h b/native/rgi_native/qnxshim/pthread.h
+new file mode 100644
+index 0000000..97ab408
+--- /dev/null
++++ b/native/rgi_native/qnxshim/pthread.h
+@@ -0,0 +1,56 @@
++#ifndef QSHIM_PTHREAD_H
++#define QSHIM_PTHREAD_H
++#include <stddef.h>
++#include <time.h>
++/* QNX sync objects.  Sizes come from .symtab object sizes and the initializers
++ * from the initial .data words of the reference's static locks:
++ *   g_lock / g_inject_lock ...      size 8   80000000 ffffffff
++ *   g_cond / g_inject_cond ...      size 8   fffffffb ffffffff
++ *   g_fw_lock_once / g_modules_once size 12  00000000 80000000 ffffffff
++ *   g_htable_rw                     size 48  0 0 0 0 0 80000000 ffffffff
++ *                                   fffffffb ffffffff fffffffb ffffffff fffffffe */
++typedef int pthread_t;
++typedef struct { int __count; unsigned __owner; } pthread_mutex_t;
++typedef struct { int __count; unsigned __owner; } pthread_cond_t;
++typedef struct { int __once; pthread_mutex_t __mutex; } pthread_once_t;
++typedef struct {
++    int __active, __spare, __blockedwriters, __blockedreaders, __heavy;
++    pthread_mutex_t __lock;
++    pthread_cond_t __rcond, __wcond;
++    unsigned __owner;
++} pthread_rwlock_t;
++typedef struct _qshim_opaque_attr pthread_attr_t;
++typedef struct _qshim_opaque_mutexattr pthread_mutexattr_t;
++typedef struct _qshim_opaque_condattr pthread_condattr_t;
++
++#define PTHREAD_MUTEX_INITIALIZER  { (int)0x80000000, 0xffffffffu }
++#define PTHREAD_COND_INITIALIZER   { (int)0xfffffffb, 0xffffffffu }
++#define PTHREAD_ONCE_INIT          { 0, PTHREAD_MUTEX_INITIALIZER }
++#define PTHREAD_RWLOCK_INITIALIZER { 0, 0, 0, 0, 0, PTHREAD_MUTEX_INITIALIZER, \
++        PTHREAD_COND_INITIALIZER, PTHREAD_COND_INITIALIZER, 0xfffffffeu }
++
++#define QSHIM_PT_ASSERT(name, c) typedef char qshim_pt_assert_##name[(c) ? 1 : -1]
++QSHIM_PT_ASSERT(mutex_8, sizeof(pthread_mutex_t) == 8u);
++QSHIM_PT_ASSERT(cond_8, sizeof(pthread_cond_t) == 8u);
++QSHIM_PT_ASSERT(once_12, sizeof(pthread_once_t) == 12u);
++QSHIM_PT_ASSERT(rwlock_48, sizeof(pthread_rwlock_t) == 48u);
++QSHIM_PT_ASSERT(rwlock_owner_44, offsetof(pthread_rwlock_t, __owner) == 44u);
++#undef QSHIM_PT_ASSERT
++
++extern int pthread_create(pthread_t *thread, const pthread_attr_t *attr,
++                          void *(*entry)(void *), void *arg);
++extern int pthread_join(pthread_t thread, void **value);
++extern int pthread_once(pthread_once_t *once, void (*fn)(void));
++extern int pthread_mutex_init(pthread_mutex_t *m, const pthread_mutexattr_t *a);
++extern int pthread_mutex_lock(pthread_mutex_t *m);
++extern int pthread_mutex_unlock(pthread_mutex_t *m);
++extern int pthread_cond_init(pthread_cond_t *c, const pthread_condattr_t *a);
++extern int pthread_cond_wait(pthread_cond_t *c, pthread_mutex_t *m);
++extern int pthread_cond_timedwait(pthread_cond_t *c, pthread_mutex_t *m,
++                                  const struct timespec *abstime);
++extern int pthread_cond_signal(pthread_cond_t *c);
++extern int pthread_cond_broadcast(pthread_cond_t *c);
++extern int pthread_rwlock_rdlock(pthread_rwlock_t *l);
++extern int pthread_rwlock_wrlock(pthread_rwlock_t *l);
++extern int pthread_rwlock_unlock(pthread_rwlock_t *l);
++#endif
+diff --git a/native/rgi_native/qnxshim/signal.h b/native/rgi_native/qnxshim/signal.h
+new file mode 100644
+index 0000000..b2012f0
+--- /dev/null
++++ b/native/rgi_native/qnxshim/signal.h
+@@ -0,0 +1,31 @@
++#ifndef QSHIM_SIGNAL_H
++#define QSHIM_SIGNAL_H
++/* ref: bus_init @0x4468..0x4494 builds a sigaction at sp+16: handler +0
++ * (SIG_IGN = 1), sa_flags +4, sa_mask +8 (sigemptyset(sp+24)); SIGPIPE = 13.
++ * spa_signal_guard_install copies it with ldm {r0-r3} (16 bytes) and strides
++ * guard entries by 24 = int + sigaction + sig_atomic_t. */
++#include <stddef.h>
++typedef int sig_atomic_t;
++typedef struct { long __bits[2]; } sigset_t;
++typedef struct _qshim_opaque_siginfo siginfo_t;
++struct sigaction {
++    union {
++        void (*_sa_handler)(int);
++        void (*_sa_sigaction)(int, siginfo_t *, void *);
++    } __sa_un;
++    int sa_flags;
++    sigset_t sa_mask;
++};
++#define sa_handler   __sa_un._sa_handler
++#define sa_sigaction __sa_un._sa_sigaction
++#define SIG_IGN ((void (*)(int))1)
++#define SIGPIPE 13
++#define QSHIM_SIG_ASSERT(name, c) typedef char qshim_sig_assert_##name[(c) ? 1 : -1]
++QSHIM_SIG_ASSERT(sigaction_16, sizeof(struct sigaction) == 16u);
++QSHIM_SIG_ASSERT(flags_4, offsetof(struct sigaction, sa_flags) == 4u);
++QSHIM_SIG_ASSERT(mask_8, offsetof(struct sigaction, sa_mask) == 8u);
++#undef QSHIM_SIG_ASSERT
++extern int sigaction(int sig, const struct sigaction *act, struct sigaction *old);
++extern int sigemptyset(sigset_t *set);
++extern int raise(int sig);
++#endif
+diff --git a/native/rgi_native/qnxshim/stdio.h b/native/rgi_native/qnxshim/stdio.h
+new file mode 100644
+index 0000000..ff9e6d8
+--- /dev/null
++++ b/native/rgi_native/qnxshim/stdio.h
+@@ -0,0 +1,10 @@
++#ifndef QSHIM_STDIO_H
++#define QSHIM_STDIO_H
++#include <stddef.h>
++#include <stdarg.h>
++typedef struct _qshim_opaque_file FILE;
++extern int snprintf(char *s, size_t n, const char *fmt, ...);
++extern int vsnprintf(char *s, size_t n, const char *fmt, va_list ap);
++extern int rename(const char *from, const char *to);
++#define EOF (-1)
++#endif
+diff --git a/native/rgi_native/qnxshim/stdlib.h b/native/rgi_native/qnxshim/stdlib.h
+new file mode 100644
+index 0000000..edcb5bd
+--- /dev/null
++++ b/native/rgi_native/qnxshim/stdlib.h
+@@ -0,0 +1,9 @@
++#ifndef QSHIM_STDLIB_H
++#define QSHIM_STDLIB_H
++#include <stddef.h>
++extern void *malloc(size_t n);
++extern void *calloc(size_t n, size_t s);
++extern void *realloc(void *p, size_t n);
++extern void free(void *p);
++extern void abort(void);
++#endif
+diff --git a/native/rgi_native/qnxshim/string.h b/native/rgi_native/qnxshim/string.h
+new file mode 100644
+index 0000000..80cfcab
+--- /dev/null
++++ b/native/rgi_native/qnxshim/string.h
+@@ -0,0 +1,14 @@
++#ifndef QSHIM_STRING_H
++#define QSHIM_STRING_H
++#include <stddef.h>
++extern void *memcpy(void *d, const void *s, size_t n);
++extern void *memmove(void *d, const void *s, size_t n);
++extern void *memset(void *s, int c, size_t n);
++extern int memcmp(const void *a, const void *b, size_t n);
++extern size_t strlen(const char *s);
++extern int strcmp(const char *a, const char *b);
++extern char *strstr(const char *h, const char *n);
++extern char *strcpy(char *d, const char *s);
++extern char *strdup(const char *s);
++extern char *strerror(int errnum);
++#endif
+diff --git a/native/rgi_native/qnxshim/strings.h b/native/rgi_native/qnxshim/strings.h
+new file mode 100644
+index 0000000..96ad99d
+--- /dev/null
++++ b/native/rgi_native/qnxshim/strings.h
+@@ -0,0 +1,5 @@
++#ifndef QSHIM_STRINGS_H
++#define QSHIM_STRINGS_H
++#include <stddef.h>
++extern int strncasecmp(const char *a, const char *b, size_t n);
++#endif
+diff --git a/native/rgi_native/qnxshim/sys/neutrino.h b/native/rgi_native/qnxshim/sys/neutrino.h
+new file mode 100644
+index 0000000..d098135
+--- /dev/null
++++ b/native/rgi_native/qnxshim/sys/neutrino.h
+@@ -0,0 +1,4 @@
++#ifndef QSHIM_SYS_NEUTRINO_H
++#define QSHIM_SYS_NEUTRINO_H
++/* Included by rgi_native; nothing from it is used. */
++#endif
+diff --git a/native/rgi_native/qnxshim/sys/select.h b/native/rgi_native/qnxshim/sys/select.h
+new file mode 100644
+index 0000000..67822e8
+--- /dev/null
++++ b/native/rgi_native/qnxshim/sys/select.h
+@@ -0,0 +1,4 @@
++#ifndef QSHIM_SYS_SELECT_H
++#define QSHIM_SYS_SELECT_H
++/* Included by rgi_native; nothing from it is used. */
++#endif
+diff --git a/native/rgi_native/qnxshim/sys/socket.h b/native/rgi_native/qnxshim/sys/socket.h
+new file mode 100644
+index 0000000..7f2970a
+--- /dev/null
++++ b/native/rgi_native/qnxshim/sys/socket.h
+@@ -0,0 +1,23 @@
++#ifndef QSHIM_SYS_SOCKET_H
++#define QSHIM_SYS_SOCKET_H
++/* BSD-derived io-pkt ABI.  ref: try_connect_once (connector_main @0x35c4..)
++ * socket(2, 1, 0); setsockopt(fd, 0xffff, 0x1005, &timeval, 8);
++ * shutdown(fd, 2) in disconnect_for_shutdown. */
++#include <stddef.h>
++#include <unistd.h>
++typedef unsigned int socklen_t;
++typedef unsigned char sa_family_t;
++struct sockaddr { unsigned char sa_len; sa_family_t sa_family; char sa_data[14]; };
++#define AF_INET      2
++#define SOCK_STREAM  1
++#define SOL_SOCKET   0xffff
++#define SO_SNDTIMEO  0x1005
++#define SHUT_RDWR    2
++extern int socket(int domain, int type, int protocol);
++extern int connect(int fd, const struct sockaddr *addr, socklen_t len);
++extern int setsockopt(int fd, int level, int name, const void *val, socklen_t len);
++extern int shutdown(int fd, int how);
++extern ssize_t send(int fd, const void *buf, size_t len, int flags);
++extern ssize_t recv(int fd, void *buf, size_t len, int flags);
++/* MSG_NOSIGNAL is deliberately absent: io-pkt rejects it (see bus.c). */
++#endif
+diff --git a/native/rgi_native/qnxshim/sys/stat.h b/native/rgi_native/qnxshim/sys/stat.h
+new file mode 100644
+index 0000000..9668e50
+--- /dev/null
++++ b/native/rgi_native/qnxshim/sys/stat.h
+@@ -0,0 +1,28 @@
++#ifndef QSHIM_SYS_STAT_H
++#define QSHIM_SYS_STAT_H
++/* QNX 6.x legacy 72-byte stat, same layout as src/qnxshim/sys/stat.h.
++ * ref: ensure_dir @0x1021c stat buffer sp+8 with the next object at sp+80;
++ * log_writer_main @0x1878 reads st_size at buffer+8. */
++#include <stddef.h>
++#include <stdint.h>
++typedef uint32_t mode_t;
++struct stat {
++    uint32_t st_ino, st_ino_hi;
++    int32_t  st_size, st_size_hi;   /* +8 */
++    uint32_t st_dev, st_rdev, st_uid, st_gid;
++    int32_t  st_mtime, st_atime, st_ctime;
++    uint32_t st_mode;               /* +44 */
++    uint32_t st_nlink;
++    int32_t  st_blocksize, st_nblocks, st_blksize, st_blocks, st_blocks_hi;
++};
++#define QSHIM_ST_ASSERT(name, c) typedef char qshim_st_assert_##name[(c) ? 1 : -1]
++QSHIM_ST_ASSERT(size_72, sizeof(struct stat) == 72u);
++QSHIM_ST_ASSERT(size_8, offsetof(struct stat, st_size) == 8u);
++QSHIM_ST_ASSERT(mode_44, offsetof(struct stat, st_mode) == 44u);
++#undef QSHIM_ST_ASSERT
++extern int stat(const char *path, struct stat *buf);
++extern int fstat(int fd, struct stat *buf);
++extern int mkdir(const char *path, mode_t mode);
++#define S_ISDIR(m) (((m) & 0170000) == 0040000)
++#define S_ISREG(m) (((m) & 0170000) == 0100000)
++#endif
+diff --git a/native/rgi_native/qnxshim/sys/uio.h b/native/rgi_native/qnxshim/sys/uio.h
+new file mode 100644
+index 0000000..03e8274
+--- /dev/null
++++ b/native/rgi_native/qnxshim/sys/uio.h
+@@ -0,0 +1,4 @@
++#ifndef QSHIM_SYS_UIO_H
++#define QSHIM_SYS_UIO_H
++/* Included by rgi_native; nothing from it is used. */
++#endif
+diff --git a/native/rgi_native/qnxshim/time.h b/native/rgi_native/qnxshim/time.h
+new file mode 100644
+index 0000000..a4db28d
+--- /dev/null
++++ b/native/rgi_native/qnxshim/time.h
+@@ -0,0 +1,22 @@
++#ifndef QSHIM_TIME_H
++#define QSHIM_TIME_H
++#include <stddef.h>
++typedef long time_t;
++typedef int clockid_t;
++struct timespec { long tv_sec; long tv_nsec; };
++struct timeval { long tv_sec; long tv_usec; };   /* ref: SO_SNDTIMEO len 8 @0x35f4 */
++/* ref: log_write @0x1f60 passes sp+28 to localtime_r and the next object
++ * starts at sp+72, so struct tm is 44 bytes (9 ints, tm_gmtoff, tm_zone). */
++struct tm {
++    int tm_sec, tm_min, tm_hour, tm_mday, tm_mon, tm_year, tm_wday, tm_yday, tm_isdst;
++    long tm_gmtoff;
++    const char *tm_zone;
++};
++#define QSHIM_TM_ASSERT(name, c) typedef char qshim_tm_assert_##name[(c) ? 1 : -1]
++QSHIM_TM_ASSERT(tm_44, sizeof(struct tm) == 44u);
++#undef QSHIM_TM_ASSERT
++#define CLOCK_REALTIME  0   /* ref: log_write @0x1f4c clock_gettime(0, ...) */
++#define CLOCK_MONOTONIC 2   /* ref: clock_gettime(2, ...) */
++extern int clock_gettime(clockid_t id, struct timespec *ts);
++extern struct tm *localtime_r(const time_t *t, struct tm *out);
++#endif
+diff --git a/native/rgi_native/qnxshim/unistd.h b/native/rgi_native/qnxshim/unistd.h
+new file mode 100644
+index 0000000..efef976
+--- /dev/null
++++ b/native/rgi_native/qnxshim/unistd.h
+@@ -0,0 +1,17 @@
++#ifndef QSHIM_UNISTD_H
++#define QSHIM_UNISTD_H
++#include <stddef.h>
++typedef int ssize_t;   /* QNX _Ssize_t; matches clang %zd on ILP32 */
++typedef int pid_t;
++extern ssize_t read(int fd, void *buf, size_t n);
++extern ssize_t write(int fd, const void *buf, size_t n);
++extern int close(int fd);
++extern int unlink(const char *path);
++extern int symlink(const char *target, const char *path);
++extern int access(const char *path, int mode);
++extern int fsync(int fd);
++extern pid_t getpid(void);
++extern int usleep(unsigned int useconds);
++extern void _exit(int status);
++#define F_OK 0   /* ref: access(path, 0) in log_verbose */
++#endif
+diff --git a/native/rgi_native/qnxshim/zlib.h b/native/rgi_native/qnxshim/zlib.h
+new file mode 100644
+index 0000000..3597ae2
+--- /dev/null
++++ b/native/rgi_native/qnxshim/zlib.h
+@@ -0,0 +1,14 @@
++#ifndef QSHIM_ZLIB_H
++#define QSHIM_ZLIB_H
++/* Public zlib 1.2 API subset, resolved from the vehicle libz.so.2. */
++typedef unsigned char Bytef;
++typedef unsigned int uInt;
++typedef unsigned long uLong;
++typedef uLong uLongf;
++#define Z_NULL 0
++#define Z_OK 0
++#define Z_BEST_SPEED 1
++extern int compress2(Bytef *dest, uLongf *destLen, const Bytef *src, uLong srcLen, int level);
++extern uLong compressBound(uLong srcLen);
++extern uLong crc32(uLong crc, const Bytef *buf, uInt len);
++#endif
+diff --git a/native/rgi_native/src/framework/hook_framework.c b/native/rgi_native/src/framework/hook_framework.c
+index b65fcfe..fac44b3 100644
+--- a/native/rgi_native/src/framework/hook_framework.c
++++ b/native/rgi_native/src/framework/hook_framework.c
+@@ -437,6 +437,26 @@ static bool module_wants_message(hook_module_t* mod, uint16_t msgid) {
+     return false;
+ }
+ 
++/* True only for an explicit msg_filter entry; a module without a filter does
++ * not opt into frames stock Decode refused. */
++static bool any_module_lists_message(uint16_t msgid) {
++    for (int i = 0; i < g_fw.module_count; i++) {
++        hook_module_t* mod = &g_fw.modules[i];
++        if (!mod->active || !mod->def.on_message || !mod->def.msg_filter) continue;
++        for (size_t j = 0; j < mod->def.msg_filter_count; j++)
++            if (mod->def.msg_filter[j] == msgid) return true;
++    }
++    return false;
++}
++
++static void log_decode_fallback(uint16_t msgid, int rc) {
++    static unsigned int count;
++    unsigned int n = __sync_add_and_fetch(&count, 1u);
++    if (n <= 5 || n % 500 == 0)
++        LOG_WARN(LOG_MODULE, "Stock Decode rc=%d for listed msg 0x%04X; dispatching raw frame to modules (count=%u)",
++                 rc, msgid, n);
++}
++
+ static bool dispatch_message(const iap2_frame_t* frame) {
+     bool consumed = false;
+     for (int i = 0; i < g_fw.module_count && !consumed; i++) {
+@@ -895,7 +915,7 @@ HOOK_EXPORT int _ZN14NmeIAP2Message6DecodeEPKhi(void* self, const uint8_t* buf,
+     int ret = 0;
+     if (g_fw.real_decode) ret = g_fw.real_decode(self, buf, len);
+ 
+-    if (ret != 0 || !buf || len < 6) return ret;
++    if (!buf || len < 6) return ret;
+     if (buf[0] != 0x40 || buf[1] != 0x40) return ret;
+ 
+     uint16_t frame_len = read_be16(buf + 2);
+@@ -903,6 +923,18 @@ HOOK_EXPORT int _ZN14NmeIAP2Message6DecodeEPKhi(void* self, const uint8_t* buf,
+ 
+     uint16_t msgid = read_be16(buf + 4);
+ 
++    /* A frame stock Decode refused is normally none of our business.  The
++     * exception is a message a module explicitly listed: a dio_manager that
++     * cannot register it (ER P3638 has no RGI message arrays) may refuse it in
++     * Cinemo although the phone sent it because the hook declared it in
++     * Identify.  Modules parse the raw bytes, never Cinemo's decoded object, so
++     * they still get the frame; stock keeps its rc and its state handling. */
++    bool stock_refused = (ret != 0);
++    if (stock_refused) {
++        if (!any_module_lists_message(msgid)) return ret;
++        log_decode_fallback(msgid, ret);
++    }
++
+     g_fw.ctx.direction = MSG_DIR_INCOMING;
+     g_fw.ctx.raw_buf = buf;
+     g_fw.ctx.raw_len = (size_t)len;
+@@ -912,7 +944,7 @@ HOOK_EXPORT int _ZN14NmeIAP2Message6DecodeEPKhi(void* self, const uint8_t* buf,
+         log_unknown_52xx_msg(buf, dump_len, msgid, MSG_DIR_INCOMING);
+     }
+ 
+-    handle_state_messages(msgid);
++    if (!stock_refused) handle_state_messages(msgid);
+ 
+     iap2_frame_t frame = {
+         .offset = 0,
+diff --git a/native/rgi_native/src/routeguidance/rgd_hook.c b/native/rgi_native/src/routeguidance/rgd_hook.c
+index 04b06c3..3fe7a08 100644
+--- a/native/rgi_native/src/routeguidance/rgd_hook.c
++++ b/native/rgi_native/src/routeguidance/rgd_hook.c
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include "rgd_hook.h"
++#include "rgd_identify.h"
+ #include <time.h>
+ 
+ DEFINE_LOG_MODULE(RGD);
+@@ -462,11 +463,14 @@ static void rgd_update_session_active(void) {
+     }
+ }
+ 
+-/* Message filter */
++/* Message filter.  IAP2_MSG_IDENTIFY_END (0x1D03) is Apple's
++ * IdentificationRejected; it is listed only to log which parameters the phone
++ * refused, and is never consumed. */
+ static uint16_t rgd_msg_filter[] = {
+     IAP2_MSG_ROUTE_GUIDANCE_UPDATE,
+     IAP2_MSG_ROUTE_GUIDANCE_MANEUVER,
+-    IAP2_MSG_ROUTE_GUIDANCE_LANE
++    IAP2_MSG_ROUTE_GUIDANCE_LANE,
++    IAP2_MSG_IDENTIFY_END
+ };
+ 
+ /* Module definition.  Route guidance is pure iAP2: it wants Identify, three
+@@ -1372,6 +1376,14 @@ static void rgd_mark_first_response(uint16_t msgid) {
+ static bool rgd_message_handler(hook_context_t* ctx, const iap2_frame_t* frame) {
+     rgd_lazy_init();  /* Ensure bus/session state is ready */
+ 
++    if (frame->msgid == IAP2_MSG_IDENTIFY_END) {
++        char ids[128];
++        int n = rgd_ident_format_param_ids(ctx->raw_buf, frame->frame_len, ids, sizeof(ids));
++        LOG_WARN(LOG_MODULE, "IdentificationRejected (0x1D03): %d parameter(s) refused [%s] hook_patched=%d",
++                 n, ids, ctx->identify_patched ? 1 : 0);
++        return false;
++    }
++
+     if (frame->msgid == IAP2_MSG_ROUTE_GUIDANCE_UPDATE) {
+         rgd_log_raw_packet("RGD 0x5201 raw", ctx->raw_buf, frame->frame_len);
+ 
+@@ -1562,11 +1574,51 @@ static uint8_t* rgd_resize_identify_buffer(hook_context_t* ctx, size_t len, size
+     return new_buf;
+ }
+ 
+-/* Identify patcher */
++/* Log the Identify frame as the firmware built it, in chunks that fit one log
++ * line, so a car session yields the real frame for offline tests. */
++#define RGD_IDENTIFY_DUMP_CHUNK 200u
++static void rgd_log_identify_frame(const uint8_t* buf, size_t len) {
++    for (size_t off = 0; off < len; off += RGD_IDENTIFY_DUMP_CHUNK) {
++        size_t n = len - off > RGD_IDENTIFY_DUMP_CHUNK ? RGD_IDENTIFY_DUMP_CHUNK : len - off;
++        char prefix[48];
++        snprintf(prefix, sizeof(prefix), "Identify raw @%zu/%zu", off, len);
++        log_hexdump(LOG_LEVEL_INFO, LOG_MODULE, prefix, buf + off, n, 0);
++    }
++}
++
++static void rgd_log_identify_lists(const char* when, const uint8_t* buf, size_t len) {
++    char sent[256], recv[256];
++    int ns = rgd_ident_format_ids(buf, len, IDENT_PARAM_MESSAGES_SENT, sent, sizeof(sent));
++    int nr = rgd_ident_format_ids(buf, len, IDENT_PARAM_MESSAGES_RECEIVED, recv, sizeof(recv));
++    LOG_INFO(LOG_MODULE, "Identify %s: len=%zu sent(%d)=[%s] received(%d)=[%s]",
++             when, len, ns, sent, nr, recv);
++}
++
++/* Identify patcher.  Two independent edits, planned on the untouched frame and
++ * applied only once the buffer is known to be large enough:
++ *   1. The 0x001E RouteGuidanceDisplayComponent, as before.
++ *   2. RGI message IDs in parameters 6/7 (rgd_identify.c).  A no-op where
++ *      dio_manager.json already registered them (CN); required on ER P3638. */
+ static size_t rgd_identify_patcher(hook_context_t* ctx, uint8_t* buf, size_t len, size_t max_len) {
+     rgd_lazy_init();  /* Ensure initialized */
+     if (!buf || len < 6) return len;
+ 
++    rgd_log_identify_frame(buf, len);
++    rgd_log_identify_lists("as built", buf, len);
++
++    int miss_sent = rgd_ident_missing_ids(buf, len, IDENT_PARAM_MESSAGES_SENT,
++                                          rgd_ident_sent_ids, RGD_IDENT_SENT_COUNT);
++    int miss_recv = rgd_ident_missing_ids(buf, len, IDENT_PARAM_MESSAGES_RECEIVED,
++                                          rgd_ident_received_ids, RGD_IDENT_RECEIVED_COUNT);
++    if (miss_sent < 0 || miss_recv < 0) {
++        /* All or nothing: received IDs without 0x5200 in the sent list would
++         * register a stream the HU can never start. */
++        LOG_WARN(LOG_MODULE, "Identify message lists unusable (sent=%d received=%d); RGI ids not added",
++                 miss_sent, miss_recv);
++        miss_sent = miss_recv = 0;
++    }
++    size_t ids_growth = 2u * (size_t)((miss_sent > 0 ? miss_sent : 0) + (miss_recv > 0 ? miss_recv : 0));
++
+     uint16_t existing_len = 0;
+     size_t existing_off = iap2_find_tlv_offset(buf + 6, len - 6, IDENT_TLV_ROUTE_GUIDANCE_COMPONENT, &existing_len);
+     bool existing_found = (existing_len > 0);
+@@ -1590,7 +1642,7 @@ static size_t rgd_identify_patcher(hook_context_t* ctx, uint8_t* buf, size_t len
+     size_t new_tlv_len = rgd_build_component_tlv(new_tlv, sizeof(new_tlv), g_rgd.component_id);
+     if (new_tlv_len == 0) return len;
+ 
+-    size_t new_len = existing_found ? (len - existing_len + new_tlv_len) : (len + new_tlv_len);
++    size_t new_len = (existing_found ? (len - existing_len + new_tlv_len) : (len + new_tlv_len)) + ids_growth;
+     if (new_len > max_len) {
+         /* Grow the NmeArray storage instead of skipping.  Skipping left RGD disabled: the phone
+          * never learns the HU supports route guidance -> count=0, no maneuvers ("RGI не идёт").
+@@ -1608,16 +1660,36 @@ static size_t rgd_identify_patcher(hook_context_t* ctx, uint8_t* buf, size_t len
+         LOG_INFO(LOG_MODULE, "Identify buffer grown to %zu (need %zu)", new_cap, new_len);
+     }
+ 
++    /* 1. Component, at the offset found in the frame as built. */
+     if (existing_found) {
+         size_t after_off = existing_off + existing_len;
+         size_t after_len = len - after_off;
+         if (after_len > 0) memmove(buf + existing_off + new_tlv_len, buf + after_off, after_len);
+         memcpy(buf + existing_off, new_tlv, new_tlv_len);
++        new_len = len - existing_len + new_tlv_len;
+     } else {
+         memcpy(buf + len, new_tlv, new_tlv_len);
++        new_len = len + new_tlv_len;
+     }
+-
+     write_be16(buf + 2, (uint16_t)new_len);
++
++    /* 2. Message IDs.  rgd_ident_add_ids re-validates the frame and finds the
++     *    lists wherever they sit; capacity was ensured above.  A refusal leaves
++     *    the frame untouched. */
++    size_t comp_len = new_len;
++    if (miss_sent > 0) {
++        size_t l = rgd_ident_add_ids(buf, new_len, max_len, IDENT_PARAM_MESSAGES_SENT,
++                                     rgd_ident_sent_ids, RGD_IDENT_SENT_COUNT);
++        if (l) new_len = l;
++    }
++    if (miss_recv > 0) {
++        size_t l = rgd_ident_add_ids(buf, new_len, max_len, IDENT_PARAM_MESSAGES_RECEIVED,
++                                     rgd_ident_received_ids, RGD_IDENT_RECEIVED_COUNT);
++        if (l) new_len = l;
++    }
++    if (new_len != comp_len)
++        LOG_INFO(LOG_MODULE, "Identify RGI message ids added: sent +%d received +%d",
++                 miss_sent > 0 ? miss_sent : 0, miss_recv > 0 ? miss_recv : 0);
+     if (ctx && ctx->_priv) {
+         *(unsigned int*)((char*)ctx->_priv + 4) = (unsigned int)new_len;
+     }
+@@ -1627,6 +1699,7 @@ static size_t rgd_identify_patcher(hook_context_t* ctx, uint8_t* buf, size_t len
+     ctx->identify_patched = true;
+ 
+     LOG_INFO(LOG_MODULE, "Identify patched: %zu -> %zu bytes", len, new_len);
++    rgd_log_identify_lists("as sent", buf, new_len);
+     return new_len;
+ }
+ 
+diff --git a/native/rgi_native/src/routeguidance/rgd_identify.c b/native/rgi_native/src/routeguidance/rgd_identify.c
+new file mode 100644
+index 0000000..110653e
+--- /dev/null
++++ b/native/rgi_native/src/routeguidance/rgd_identify.c
+@@ -0,0 +1,213 @@
++/*
++ * Route-guidance message registration inside IdentificationInformation.
++ * See rgd_identify.h.
++ */
++#include "rgd_identify.h"
++
++#include <stdio.h>
++#include <string.h>
++
++const uint16_t rgd_ident_sent_ids[RGD_IDENT_SENT_COUNT] = { 0x5200, 0x5203 };
++const uint16_t rgd_ident_received_ids[RGD_IDENT_RECEIVED_COUNT] = { 0x5201, 0x5202, 0x5204 };
++
++static uint16_t be16(const uint8_t *p)
++{
++    return (uint16_t)((p[0] << 8) | p[1]);
++}
++
++static void put_be16(uint8_t *p, uint16_t v)
++{
++    p[0] = (uint8_t)(v >> 8);
++    p[1] = (uint8_t)v;
++}
++
++/* Walk the parameters of any iAP2 control frame.  Returns 0 when they tile
++ * [6, len) exactly, -1 otherwise.  visit may be NULL. */
++static int walk_params(const uint8_t *frame, size_t len,
++                       void (*visit)(void *arg, size_t off, size_t plen), void *arg)
++{
++    size_t off = 6;
++
++    if (!frame || len < 6 || len > 0xffff)
++        return -1;
++    if (frame[0] != 0x40 || frame[1] != 0x40 || be16(frame + 2) != len)
++        return -1;
++    while (off < len) {
++        size_t plen;
++        if (len - off < 4)
++            return -1;
++        plen = be16(frame + off);
++        if (plen < 4 || plen > len - off)
++            return -1;
++        if (visit)
++            visit(arg, off, plen);
++        off += plen;
++    }
++    return 0;
++}
++
++struct find_arg {
++    const uint8_t *frame;
++    uint16_t id;
++    size_t off, plen;
++    int found;
++};
++
++static void find_visit(void *arg, size_t off, size_t plen)
++{
++    struct find_arg *f = arg;
++    if (!f->found && be16(f->frame + off + 2) == f->id) {
++        f->off = off;
++        f->plen = plen;
++        f->found = 1;
++    }
++}
++
++int rgd_ident_find_param(const uint8_t *frame, size_t len, uint16_t param_id,
++                         size_t *off, size_t *plen)
++{
++    struct find_arg f = { frame, param_id, 0, 0, 0 };
++
++    if (walk_params(frame, len, find_visit, &f) != 0)
++        return -1;
++    if (f.found) {
++        if (off) *off = f.off;
++        if (plen) *plen = f.plen;
++    }
++    return f.found;
++}
++
++/* Locate a uint16 list parameter: its data offset and id count. */
++static int find_list(const uint8_t *frame, size_t len, uint16_t param_id,
++                     size_t *data_off, size_t *count)
++{
++    size_t off, plen;
++
++    if (rgd_ident_find_param(frame, len, param_id, &off, &plen) != 1)
++        return -1;
++    if ((plen - 4) % 2 != 0)
++        return -1;
++    *data_off = off + 4;
++    *count = (plen - 4) / 2;
++    return 0;
++}
++
++static int list_has(const uint8_t *data, size_t count, uint16_t id)
++{
++    size_t i;
++    for (i = 0; i < count; i++)
++        if (be16(data + 2 * i) == id)
++            return 1;
++    return 0;
++}
++
++int rgd_ident_missing_ids(const uint8_t *frame, size_t len, uint16_t param_id,
++                          const uint16_t *ids, size_t n)
++{
++    size_t data_off, count, i;
++    int missing = 0;
++
++    if (find_list(frame, len, param_id, &data_off, &count) != 0)
++        return -1;
++    for (i = 0; i < n; i++)
++        if (!list_has(frame + data_off, count, ids[i]))
++            missing++;
++    return missing;
++}
++
++size_t rgd_ident_add_ids(uint8_t *frame, size_t len, size_t cap, uint16_t param_id,
++                         const uint16_t *ids, size_t n)
++{
++    size_t data_off, count, end, new_len, i;
++    int missing = rgd_ident_missing_ids(frame, len, param_id, ids, n);
++
++    if (missing < 0)
++        return 0;
++    if (missing == 0)
++        return len;
++    new_len = len + 2u * (size_t)missing;
++    if (new_len > cap || new_len > 0xffff)
++        return 0;
++    /* Re-derive the list position; rgd_ident_missing_ids validated it. */
++    find_list(frame, len, param_id, &data_off, &count);
++    end = data_off + 2 * count;
++    memmove(frame + end + 2u * (size_t)missing, frame + end, len - end);
++    for (i = 0; i < n; i++) {
++        /* Check against the original entries only: ids[] has no duplicates,
++         * and appended ids sit past count. */
++        if (!list_has(frame + data_off, count, ids[i])) {
++            put_be16(frame + end, ids[i]);
++            end += 2;
++        }
++    }
++    put_be16(frame + data_off - 4, (uint16_t)(4 + (end - data_off)));
++    put_be16(frame + 2, (uint16_t)new_len);
++    return new_len;
++}
++
++/* Bounded "%x,%x,..." appender; marks truncation with "...". */
++struct fmt_buf {
++    char *out;
++    size_t size, used;
++    int truncated;
++};
++
++static void fmt_hex(struct fmt_buf *b, unsigned v)
++{
++    int n;
++
++    if (b->truncated || b->size == 0)
++        return;
++    n = snprintf(b->out + b->used, b->size - b->used, "%s%x", b->used ? "," : "", v);
++    if (n < 0 || (size_t)n >= b->size - b->used) {
++        b->truncated = 1;
++        if (b->size >= 4)
++            memcpy(b->out + b->size - 4, "...", 4);
++        return;
++    }
++    b->used += (size_t)n;
++}
++
++int rgd_ident_format_ids(const uint8_t *frame, size_t len, uint16_t param_id,
++                         char *out, size_t out_size)
++{
++    struct fmt_buf b = { out, out_size, 0, 0 };
++    size_t data_off, count, i;
++
++    if (out_size)
++        out[0] = '\0';
++    if (find_list(frame, len, param_id, &data_off, &count) != 0)
++        return -1;
++    for (i = 0; i < count; i++)
++        fmt_hex(&b, be16(frame + data_off + 2 * i));
++    return (int)count;
++}
++
++struct ids_arg {
++    const uint8_t *frame;
++    struct fmt_buf *b;
++    int count;
++};
++
++static void ids_visit(void *arg, size_t off, size_t plen)
++{
++    struct ids_arg *a = arg;
++    (void)plen;
++    fmt_hex(a->b, be16(a->frame + off + 2));
++    a->count++;
++}
++
++int rgd_ident_format_param_ids(const uint8_t *frame, size_t len, char *out, size_t out_size)
++{
++    struct fmt_buf b = { out, out_size, 0, 0 };
++    struct ids_arg a = { frame, &b, 0 };
++
++    if (out_size)
++        out[0] = '\0';
++    if (walk_params(frame, len, ids_visit, &a) != 0) {
++        if (out_size)
++            out[0] = '\0';   /* drop the partial list */
++        return -1;
++    }
++    return a.count;
++}
+diff --git a/native/rgi_native/src/routeguidance/rgd_identify.h b/native/rgi_native/src/routeguidance/rgd_identify.h
+new file mode 100644
+index 0000000..976a225
+--- /dev/null
++++ b/native/rgi_native/src/routeguidance/rgd_identify.h
+@@ -0,0 +1,67 @@
++/*
++ * Route-guidance message registration inside the iAP2 IdentificationInformation
++ * (0x1D01) frame.
++ *
++ * The phone only exchanges messages the accessory declared in Identify:
++ * parameter 6 (MessagesSentByAccessory) and 7 (MessagesReceivedFromDevice),
++ * each a plain list of big-endian uint16 message IDs.  CN dio_manager builds
++ * those lists from dio_manager.json, which the installer extends with
++ * 0x5200..0x5204.  ER P3638 dio_manager has no such keys, so the hook appends
++ * the same IDs to the outgoing frame instead.  IDs already present are left
++ * alone, so on CN the frame is byte-for-byte unchanged.
++ *
++ * Pure byte manipulation: no logging, no QNX, testable on the host.
++ */
++#ifndef RGD_IDENTIFY_H
++#define RGD_IDENTIFY_H
++
++#include <stddef.h>
++#include <stdint.h>
++
++#if defined(__GNUC__)
++#define RGD_IDENTIFY_HIDDEN __attribute__((visibility("hidden")))
++#else
++#define RGD_IDENTIFY_HIDDEN
++#endif
++
++#define IDENT_PARAM_MESSAGES_SENT      0x0006
++#define IDENT_PARAM_MESSAGES_RECEIVED  0x0007
++
++/* Exactly the set altscreen_v33_rgi_config.sh writes to dio_manager.json. */
++#define RGD_IDENT_SENT_COUNT      2u
++#define RGD_IDENT_RECEIVED_COUNT  3u
++RGD_IDENTIFY_HIDDEN extern const uint16_t rgd_ident_sent_ids[RGD_IDENT_SENT_COUNT];
++RGD_IDENTIFY_HIDDEN extern const uint16_t rgd_ident_received_ids[RGD_IDENT_RECEIVED_COUNT];
++
++/* Locate parameter param_id in an Identify frame of len bytes.  The frame
++ * must be well formed: 0x4040 sync, header length == len, and parameters that
++ * tile [6, len) exactly.  Returns 1 and sets *off and *plen (parameter start and
++ * total length including its 4-byte header) when found, 0 when the frame is
++ * well formed but has no such parameter, -1 when the frame is malformed. */
++RGD_IDENTIFY_HIDDEN int rgd_ident_find_param(const uint8_t *frame, size_t len, uint16_t param_id,
++                                             size_t *off, size_t *plen);
++
++/* Number of ids missing from list parameter param_id; -1 when the frame is
++ * malformed, the parameter is absent, or its data is not a uint16 list. */
++RGD_IDENTIFY_HIDDEN int rgd_ident_missing_ids(const uint8_t *frame, size_t len, uint16_t param_id,
++                                              const uint16_t *ids, size_t n);
++
++/* Append the missing ids to the end of list parameter param_id, growing the
++ * parameter and the frame header length.  cap is the buffer capacity.
++ * Returns the new frame length (len when nothing was missing), or 0 with the
++ * frame untouched when it is malformed, the list is absent, or cap is short. */
++RGD_IDENTIFY_HIDDEN size_t rgd_ident_add_ids(uint8_t *frame, size_t len, size_t cap, uint16_t param_id,
++                                             const uint16_t *ids, size_t n);
++
++/* Format list parameter param_id as "5000,5001,..." (hex, no 0x) into out.
++ * Returns the number of ids, or -1 under the rgd_ident_missing_ids rules. */
++RGD_IDENTIFY_HIDDEN int rgd_ident_format_ids(const uint8_t *frame, size_t len, uint16_t param_id,
++                                             char *out, size_t out_size);
++
++/* Format the parameter IDs of any iAP2 frame payload as "6,7,1e" (hex).
++ * Used for IdentificationRejected (0x1D03), whose parameters are the IDs the
++ * phone refused.  Returns the count, -1 when the frame is malformed. */
++RGD_IDENTIFY_HIDDEN int rgd_ident_format_param_ids(const uint8_t *frame, size_t len,
++                                                   char *out, size_t out_size);
++
++#endif /* RGD_IDENTIFY_H */
+diff --git a/tools/build_rgi_qnx.sh b/tools/build_rgi_qnx.sh
+index 82fab34..2763d7d 100755
+--- a/tools/build_rgi_qnx.sh
++++ b/tools/build_rgi_qnx.sh
+@@ -14,7 +14,7 @@ CC=arm-unknown-nto-qnx6.5.0eabi-gcc
+ CXX=arm-unknown-nto-qnx6.5.0eabi-g++
+ NM=arm-unknown-nto-qnx6.5.0eabi-nm
+ cd "$SRC/rgi_native/src"
+-SRCS="framework/logging.c framework/state_trace.c framework/signal_guard.c framework/bus.c framework/iap2_protocol.c framework/hook_framework.c routeguidance/rgd_tlv.c routeguidance/rgd_hook.c coverart/jpeg_safety.c coverart/coverart_stream.c coverart/coverart_hook.c oemmap/oem_map_gate.c main.c"
++SRCS="framework/logging.c framework/state_trace.c framework/signal_guard.c framework/bus.c framework/iap2_protocol.c framework/hook_framework.c routeguidance/rgd_tlv.c routeguidance/rgd_identify.c routeguidance/rgd_hook.c coverart/jpeg_safety.c coverart/coverart_stream.c coverart/coverart_hook.c oemmap/oem_map_gate.c main.c"
+ $CC -shared -fPIC -O2 -std=gnu99 -D__QNX__ -fvisibility=hidden -fdata-sections -ffunction-sections -I. $SRCS -o "$OUT/libcarplay_rgi_meta.so" -Wl,--gc-sections -Wl,--version-script="$SRC/rgi_native/src/carplay_hook.exports.map" -l:libz.so.2 -lsocket
+ awk '/global:/{g=1;next} /local:/{g=0} g{gsub(/[;[:space:]]/,""); if(length) print}' carplay_hook.exports.map | sort > "$OUT/expected"
+ $NM -D --defined-only "$OUT/libcarplay_rgi_meta.so" | awk 'NF>=3{print $3}' | sort > "$OUT/actual"
