@@ -1,12 +1,12 @@
 #!/bin/bash
 # Current RGI build: run inside qnx-v37-gcc8-renderer with this project mounted.
-# Example: bash /work/Tools/build_rgi_qnx.sh [/work/Toolbox/carplay_alt_screen/dev-build/rgi-current]
+# Example: bash /work/tools/build_rgi_qnx.sh [/work/out/rgi-current]
 set -eu
 export PATH=/opt/qnx650/host/linux/x86/usr/bin:$PATH
 export QNX_HOST=/opt/qnx650/host/linux/x86 QNX_TARGET=/opt/qnx650/target/qnx6
 PROJECT=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
-SRC="$PROJECT/Toolbox/carplay_alt_screen"
-PUBLISH="${1:-$SRC/dev-build/rgi-current}"
+SRC="$PROJECT/native"
+PUBLISH="${1:-$PROJECT/out/rgi-current}"
 OUT=$(mktemp -d /tmp/rgi-build.XXXXXX)
 trap 'rm -rf "$OUT"' EXIT
 mkdir -p "$PUBLISH"

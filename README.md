@@ -199,23 +199,23 @@ V3.7 起全部源码都在本仓库中：
 
 | 路径 | 内容 | 产物 |
 |---|---|---|
-| `Toolbox/carplay_alt_screen/src/` | 原车 CarPlay 进程的预加载 hook：private111 第二屏接入、画面读取、viewArea、滚轮缩放 | `universal/libcarplay_altscreen.so` |
-| `Toolbox/carplay_alt_screen/mirror_display/` | 第二屏显示进程（C++ / GLES / displayable3），GPU 完成颜色转换，内嵌开屏 Logo | `mirror_display/release/carplay-alt111-mirror-display` |
-| `Toolbox/carplay_alt_screen/rgi_native/` | RGI 预加载 hook：iAP2 RouteGuidance 解析与转发、原车地图就绪通知转发 | `rgi_meta/libcarplay_rgi_meta.so` |
-| `Toolbox/carplay_alt_screen/rgi_renderer/` | 转向箭头 / 车道引导渲染器 | `rgi_renderer/release/maneuver_render` |
-| `Toolbox/carplay_alt_screen/hmi/` | Java HMI hook：Context80、仪表图层、RGI 分发、滚轮事件、原车地图启动等待；`stubs/` 为编译用原车接口桩，`vendor/` 为基线 JAR | `hmi/carplay_hook-basevideo3.jar` |
-| `Toolbox/scripts/`、`Toolbox/GEM/` | 安装 / 启动 / 状态 / 恢复 / 诊断脚本与绿色菜单 | 随 SD 卡使用 |
-| `Tools/`、`BUILD-*.sh` | 构建与校验工具 | — |
+| `native/altscreen_hook/` | 原车 CarPlay 进程的预加载 hook：private111 第二屏接入、画面读取、viewArea、滚轮缩放 | `package/Toolbox/carplay_alt_screen/universal/libcarplay_altscreen.so` |
+| `native/mirror_display/` | 第二屏显示进程（C++ / GLES / displayable3），GPU 完成颜色转换，内嵌开屏 Logo | `package/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display` |
+| `native/rgi_native/` | RGI 预加载 hook：iAP2 RouteGuidance 解析与转发、原车地图就绪通知转发 | `package/Toolbox/carplay_alt_screen/rgi_meta/libcarplay_rgi_meta.so` |
+| `native/rgi_renderer/` | 转向箭头 / 车道引导渲染器 | `package/Toolbox/carplay_alt_screen/rgi_renderer/release/maneuver_render` |
+| `hmi/` | Java HMI hook：Context80、仪表图层、RGI 分发、滚轮事件、原车地图启动等待；`stubs/` 为编译用原车接口桩，`vendor/` 为基线 JAR | `package/Toolbox/carplay_alt_screen/hmi/carplay_hook-basevideo3.jar` |
+| `package/`（`Toolbox/scripts/`、`Toolbox/GEM/`、`Toolbox/carplay_alt_screen/`） | SD 卡 / 安装包内容：安装 / 启动 / 状态 / 恢复 / 诊断脚本、绿色菜单与上车二进制，目录结构即 SD 卡根目录 | 随 SD 卡使用 |
+| `tools/` | 构建与校验工具 | — |
 
 构建需要 QNX 6.5.0 SDP 的 ARM 交叉工具链（`arm-unknown-nto-qnx6.5.0eabi-gcc`）：
 
 ```sh
-sh BUILD-UNIVERSAL-QNX.sh      # 第二屏 hook → libcarplay_altscreen.so
-sh BUILD-MIRROR-QNX.sh         # 第二屏显示进程 → carplay-alt111-mirror-display
-bash Tools/build_rgi_qnx.sh    # RGI hook + 渲染器 → libcarplay_rgi_meta.so、maneuver_render
+sh tools/build_universal_qnx.sh # 第二屏 hook → libcarplay_altscreen.so
+sh tools/build_mirror_qnx.sh   # 第二屏显示进程 → carplay-alt111-mirror-display
+bash tools/build_rgi_qnx.sh    # RGI hook + 渲染器 → libcarplay_rgi_meta.so、maneuver_render
 ```
 
-构建输出位于 `dev-build/` 或 `mirror_display/build/` 目录（不纳入版本库），不会直接覆盖 `release/` 中的上车文件。替换上车文件后，请同步更新对应的 `BUILD_INFO.txt`、`SHA256SUMS` 与根目录的 `SHA256SUMS-SD.txt`。
+构建输出位于 `out/` 或 `native/mirror_display/build/` 目录（不纳入版本库），不会直接覆盖 `release/` 中的上车文件。替换上车文件后，请同步更新对应的 `BUILD_INFO.txt`、`SHA256SUMS` 与 `package/SHA256SUMS-SD.txt`。
 
 ---
 
@@ -399,7 +399,7 @@ GPL-3.0 允许任何人使用、研究、修改和再分发本项目，包括商
 | 第二屏显示链路（`src/`、`mirror_display/`）、安装 / 恢复 / 诊断脚本、绿色菜单、说明文档等 | 本项目原创 | GPL-3.0 |
 | Java HMI 与完整 RGI（`hmi/`、`rgi_native/`、`rgi_renderer/`） | 基于 [Luka 的 mib2q-carplay-rgi](https://github.com/luka-dev/mib2q-carplay-rgi) 构建；渲染器合并自 [Allemon/mib2-carplay-rgi-altscreen](https://github.com/Allemon/mib2-carplay-rgi-altscreen) | GPL-3.0 |
 | 上游 MIB2 Toolbox 相关文件 | [jilleb/mib2-toolbox](https://github.com/jilleb/mib2-toolbox) | [MIT](LICENSE.TOOLBOX-MIT)，与 GPL-3.0 兼容 |
-| 镜像运行组件 | [Lanye-z 的 MMI Mirror](https://github.com/Lanye-z/MHI2Q-CarPlay-MMI-Mirror) | [Unlicense](Toolbox/carplay_alt_screen/mirror_display/release/LICENSE.MMI-MIRROR)，与 GPL-3.0 兼容 |
+| 镜像运行组件 | [Lanye-z 的 MMI Mirror](https://github.com/Lanye-z/MHI2Q-CarPlay-MMI-Mirror) | [Unlicense](package/Toolbox/carplay_alt_screen/mirror_display/release/LICENSE.MMI-MIRROR)，与 GPL-3.0 兼容 |
 
 源码中随附的其他第三方文件（如 `stb_image.h`、Unicode 数据文件）保留各自原有许可，第三方文件的原有授权声明须一并保留。
 

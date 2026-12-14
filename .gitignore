@@ -10,110 +10,112 @@
 !/README_EN.md
 !/LICENSE
 !/LICENSE.TOOLBOX-MIT
-!/SHA256SUMS-SD.txt
+!/package/SHA256SUMS-SD.txt
 
 # Per-vehicle reference notes.
 !/docs/vehicles/*.md
 
 # Current universal hook and its QNX compatibility headers.
-!/BUILD-UNIVERSAL-QNX.sh
-!/Toolbox/carplay_alt_screen/build_source_snapshot.sh
-!/Toolbox/carplay_alt_screen/src/**/*.c
-!/Toolbox/carplay_alt_screen/src/**/*.h
-!/Toolbox/carplay_alt_screen/src/**/*.s
-!/Toolbox/carplay_alt_screen/src/**/*.S
-!/Toolbox/carplay_alt_screen/src/libcarplay_altscreen.map
-!/Toolbox/carplay_alt_screen/src/build_qnx_arm.sh
-!/Toolbox/carplay_alt_screen/src/tools/validate_qnx_load_layout.py
+!/tools/build_universal_qnx.sh
+!/tools/build_source_snapshot.sh
+!/native/altscreen_hook/**/*.c
+!/native/altscreen_hook/**/*.h
+!/native/altscreen_hook/**/*.s
+!/native/altscreen_hook/**/*.S
+!/native/altscreen_hook/libcarplay_altscreen.map
+!/native/altscreen_hook/build_qnx_arm.sh
+!/tools/validate_qnx_load_layout.py
 
 # HMI production Java, compile-only API stubs and required Unicode resource.
 # The vendor baseline JAR contains classes whose source is not in this project.
-!/Toolbox/carplay_alt_screen/hmi/src/**/*.java
-!/Toolbox/carplay_alt_screen/hmi/stubs/**/*.java
-!/Toolbox/carplay_alt_screen/hmi/resources/com/luka/carplay/routeguidance/vc-text.bin
-!/Toolbox/carplay_alt_screen/hmi/resources/META-INF/UNICODE-LICENSE.txt
-!/Toolbox/carplay_alt_screen/hmi/vendor/carplay_hook-wheel-v25.jar
+!/hmi/src/**/*.java
+!/hmi/stubs/**/*.java
+!/hmi/resources/com/luka/carplay/routeguidance/vc-text.bin
+!/hmi/resources/META-INF/UNICODE-LICENSE.txt
+!/hmi/vendor/carplay_hook-wheel-v25.jar
 
 # Map display source, embedded logo asset and production build tools.
 # The .z asset is a build input; it is embedded in the ELF, not shipped separately on SD.
-!/BUILD-MIRROR-QNX.sh
-!/Tools/build_logo_sidecar.sh
-!/Tools/verify_embedded_logo.py
-!/Toolbox/carplay_alt_screen/mirror_display/src/**/*.cpp
-!/Toolbox/carplay_alt_screen/mirror_display/src/**/*.h
-!/Toolbox/carplay_alt_screen/mirror_display/src/**/*.S
-!/Toolbox/carplay_alt_screen/mirror_display/Makefile
-!/Toolbox/carplay_alt_screen/mirror_display/build_qnx.sh
-!/Toolbox/carplay_alt_screen/mirror_display/assets/logo_frames.z
-!/Toolbox/carplay_alt_screen/mirror_display/tools/build_startup_logo.py
+!/tools/build_mirror_qnx.sh
+!/tools/build_logo_sidecar.sh
+!/tools/verify_embedded_logo.py
+!/native/mirror_display/src/**/*.cpp
+!/native/mirror_display/src/**/*.h
+!/native/mirror_display/src/**/*.S
+!/native/mirror_display/Makefile
+!/native/mirror_display/build_qnx.sh
+!/native/mirror_display/assets/logo_frames.z
+!/tools/build_startup_logo.py
 
 # RGI production hook, QNX renderer, scene code and shared support.
-!/Tools/build_rgi_qnx.sh
-!/Toolbox/carplay_alt_screen/rgi_native/src/**/*.c
-!/Toolbox/carplay_alt_screen/rgi_native/src/**/*.h
-!/Toolbox/carplay_alt_screen/rgi_native/src/carplay_hook.exports.map
-!/Toolbox/carplay_alt_screen/rgi_renderer/src/**/*.c
-!/Toolbox/carplay_alt_screen/rgi_renderer/src/**/*.h
-!/Toolbox/carplay_alt_screen/rgi_renderer/src/**/*.cpp
-!/Toolbox/carplay_alt_screen/rgi_renderer/src/**/*.hpp
-!/Toolbox/carplay_alt_screen/rgi_renderer/src/Makefile
-!/Toolbox/carplay_alt_screen/rgi_renderer/common/**/*.c
-!/Toolbox/carplay_alt_screen/rgi_renderer/common/**/*.h
-!/Toolbox/carplay_alt_screen/rgi_renderer/toolchain/qnx65-abi/include/**/*.h
-!/Toolbox/carplay_alt_screen/**/LICENSE*
+!/tools/build_rgi_qnx.sh
+!/native/rgi_native/src/**/*.c
+!/native/rgi_native/src/**/*.h
+!/native/rgi_native/src/carplay_hook.exports.map
+!/native/rgi_renderer/src/**/*.c
+!/native/rgi_renderer/src/**/*.h
+!/native/rgi_renderer/src/**/*.cpp
+!/native/rgi_renderer/src/**/*.hpp
+!/native/rgi_renderer/src/Makefile
+!/native/rgi_renderer/common/**/*.c
+!/native/rgi_renderer/common/**/*.h
+!/native/rgi_renderer/toolchain/qnx65-abi/include/**/*.h
+!/package/Toolbox/carplay_alt_screen/**/LICENSE*
 
-!/Toolbox/GEM/mqb-carplayAltScreen.esd
+!/package/Toolbox/GEM/mqb-carplayAltScreen.esd
 
 # Exact SD runtime closure. Some installer/diagnostic filenames contain "test";
 # those are vehicle runtime scripts and must not be removed by a blanket test rule.
-!/Toolbox/carplay_alt_screen/hmi/BUILD_INFO.txt
-!/Toolbox/carplay_alt_screen/hmi/carplay_hook-basevideo3.jar
-!/Toolbox/carplay_alt_screen/mirror_display/release/BUILD_INFO.txt
-!/Toolbox/carplay_alt_screen/mirror_display/release/LICENSE.MMI-MIRROR
-!/Toolbox/carplay_alt_screen/mirror_display/release/SHA256SUMS
-!/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display
-!/Toolbox/carplay_alt_screen/mirror_display/release/rgi_supervisor.sh
-!/Toolbox/carplay_alt_screen/mirror_display/release/start_vehicle.sh
-!/Toolbox/carplay_alt_screen/mirror_display/release/stop_vehicle.sh
-!/Toolbox/carplay_alt_screen/mirror_display/release/stream_supervisor.sh
-!/Toolbox/carplay_alt_screen/rgi_meta/libcarplay_rgi_meta.so
-!/Toolbox/carplay_alt_screen/rgi_renderer/release/BUILD_INFO.txt
-!/Toolbox/carplay_alt_screen/rgi_renderer/release/SHA256SUMS
-!/Toolbox/carplay_alt_screen/rgi_renderer/release/flag_atlas.rgba
-!/Toolbox/carplay_alt_screen/rgi_renderer/release/maneuver_render
-!/Toolbox/carplay_alt_screen/universal/libcarplay_altscreen.so
-!/Toolbox/scripts/altscreen_adaptive_diag.sh
-!/Toolbox/scripts/altscreen_console.sh
-!/Toolbox/scripts/altscreen_install.sh
-!/Toolbox/scripts/altscreen_boot_diag.sh
-!/Toolbox/scripts/altscreen_chain_test.sh
-!/Toolbox/scripts/altscreen_chain_test_known.sh
-!/Toolbox/scripts/altscreen_chain_test_universal.sh
-!/Toolbox/scripts/altscreen_install_transaction.sh
-!/Toolbox/scripts/altscreen_live_diag.sh
-!/Toolbox/scripts/altscreen_persistent_diag.sh
-!/Toolbox/scripts/altscreen_preload.awk
-!/Toolbox/scripts/altscreen_restore_apply.sh
-!/Toolbox/scripts/altscreen_restore_transaction.sh
-!/Toolbox/scripts/altscreen_sd_writable.sh
-!/Toolbox/scripts/altscreen_v33_rgi_config.sh
-!/Toolbox/scripts/finish_mmi_cockpit_carplay_test.sh
-!/Toolbox/scripts/force_start_mmi_cockpit_carplay_rx_test.sh
-!/Toolbox/scripts/install_mmi_cockpit_carplay_rx.sh
-!/Toolbox/scripts/install_mmi_cockpit_carplay_no_rgi.sh
-!/Toolbox/scripts/install_mmi_cockpit_carplay_with_rgi.sh
-!/Toolbox/scripts/start_mmi_cockpit_carplay_rx_test.sh
-!/Toolbox/scripts/start_mmi_cockpit_carplay_test.sh
-!/Toolbox/scripts/status_mmi_cockpit_carplay_test.sh
-!/Toolbox/scripts/stop_mmi_cockpit_carplay_test.sh
+!/package/Toolbox/carplay_alt_screen/hmi/BUILD_INFO.txt
+!/package/Toolbox/carplay_alt_screen/hmi/carplay_hook-basevideo3.jar
+!/package/Toolbox/carplay_alt_screen/mirror_display/release/BUILD_INFO.txt
+!/package/Toolbox/carplay_alt_screen/mirror_display/release/LICENSE.MMI-MIRROR
+!/package/Toolbox/carplay_alt_screen/mirror_display/release/SHA256SUMS
+!/package/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display
+!/package/Toolbox/carplay_alt_screen/mirror_display/release/rgi_supervisor.sh
+!/package/Toolbox/carplay_alt_screen/mirror_display/release/start_vehicle.sh
+!/package/Toolbox/carplay_alt_screen/mirror_display/release/stop_vehicle.sh
+!/package/Toolbox/carplay_alt_screen/mirror_display/release/stream_supervisor.sh
+!/package/Toolbox/carplay_alt_screen/rgi_meta/libcarplay_rgi_meta.so
+!/package/Toolbox/carplay_alt_screen/rgi_renderer/release/BUILD_INFO.txt
+!/package/Toolbox/carplay_alt_screen/rgi_renderer/release/SHA256SUMS
+!/package/Toolbox/carplay_alt_screen/rgi_renderer/release/flag_atlas.rgba
+!/package/Toolbox/carplay_alt_screen/rgi_renderer/release/maneuver_render
+!/package/Toolbox/carplay_alt_screen/universal/libcarplay_altscreen.so
+!/package/Toolbox/scripts/altscreen_adaptive_diag.sh
+!/package/Toolbox/scripts/altscreen_console.sh
+!/package/Toolbox/scripts/altscreen_install.sh
+!/package/Toolbox/scripts/altscreen_boot_diag.sh
+!/package/Toolbox/scripts/altscreen_chain_test.sh
+!/package/Toolbox/scripts/altscreen_chain_test_known.sh
+!/package/Toolbox/scripts/altscreen_chain_test_universal.sh
+!/package/Toolbox/scripts/altscreen_install_transaction.sh
+!/package/Toolbox/scripts/altscreen_live_diag.sh
+!/package/Toolbox/scripts/altscreen_persistent_diag.sh
+!/package/Toolbox/scripts/altscreen_preload.awk
+!/package/Toolbox/scripts/altscreen_restore_apply.sh
+!/package/Toolbox/scripts/altscreen_restore_transaction.sh
+!/package/Toolbox/scripts/altscreen_sd_writable.sh
+!/package/Toolbox/scripts/altscreen_v33_rgi_config.sh
+!/package/Toolbox/scripts/finish_mmi_cockpit_carplay_test.sh
+!/package/Toolbox/scripts/force_start_mmi_cockpit_carplay_rx_test.sh
+!/package/Toolbox/scripts/install_mmi_cockpit_carplay_rx.sh
+!/package/Toolbox/scripts/install_mmi_cockpit_carplay_no_rgi.sh
+!/package/Toolbox/scripts/install_mmi_cockpit_carplay_with_rgi.sh
+!/package/Toolbox/scripts/start_mmi_cockpit_carplay_rx_test.sh
+!/package/Toolbox/scripts/start_mmi_cockpit_carplay_test.sh
+!/package/Toolbox/scripts/status_mmi_cockpit_carplay_test.sh
+!/package/Toolbox/scripts/stop_mmi_cockpit_carplay_test.sh
 
 # Never publish generated output, diagnostic captures, backups or local checkouts.
 /Github/
 /logs/
-/Tools/git/
+/tools/git/
 /Research/
 /Dump/
 /CustomModifications/
+/out/
+/ref/
 **/dev-build/
 **/build/
 **/cache/
@@ -129,9 +131,9 @@
 **/test_*.cpp
 **/test_*.java
 **/hostcheck/
-/Toolbox/carplay_alt_screen/profiles/
-/Toolbox/carplay_alt_screen/rgi_renderer/src/platform_macos.c
-/Toolbox/carplay_alt_screen/rgi_renderer/src/resources/
+/package/Toolbox/carplay_alt_screen/profiles/
+/native/rgi_renderer/src/platform_macos.c
+/native/rgi_renderer/src/resources/
 *.o
 *.obj
 *.pyc
