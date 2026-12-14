@@ -199,23 +199,23 @@ Starting with V3.7, all source code is in this repository:
 
 | Path | Contents | Output |
 |---|---|---|
-| `Toolbox/carplay_alt_screen/src/` | Preload hook for the stock CarPlay process: private111 secondary display, frame readback, viewArea, wheel zoom | `universal/libcarplay_altscreen.so` |
-| `Toolbox/carplay_alt_screen/mirror_display/` | Secondary-display process (C++ / GLES / displayable3) with GPU color conversion and the embedded startup logo | `mirror_display/release/carplay-alt111-mirror-display` |
-| `Toolbox/carplay_alt_screen/rgi_native/` | RGI preload hook: iAP2 RouteGuidance parsing and forwarding, stock-map readiness forwarding | `rgi_meta/libcarplay_rgi_meta.so` |
-| `Toolbox/carplay_alt_screen/rgi_renderer/` | Maneuver-arrow / lane-guidance renderer | `rgi_renderer/release/maneuver_render` |
-| `Toolbox/carplay_alt_screen/hmi/` | Java HMI hook: Context80, cluster layers, RGI distribution, wheel events, stock-map startup wait; `stubs/` holds compile-only stock API stubs and `vendor/` the baseline JAR | `hmi/carplay_hook-basevideo3.jar` |
-| `Toolbox/scripts/`, `Toolbox/GEM/` | Install / start / status / restore / diagnostic scripts and the green menu | Used from the SD card |
-| `Tools/`, `BUILD-*.sh` | Build and verification tools | — |
+| `native/altscreen_hook/` | Preload hook for the stock CarPlay process: private111 secondary display, frame readback, viewArea, wheel zoom | `package/Toolbox/carplay_alt_screen/universal/libcarplay_altscreen.so` |
+| `native/mirror_display/` | Secondary-display process (C++ / GLES / displayable3) with GPU color conversion and the embedded startup logo | `package/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display` |
+| `native/rgi_native/` | RGI preload hook: iAP2 RouteGuidance parsing and forwarding, stock-map readiness forwarding | `package/Toolbox/carplay_alt_screen/rgi_meta/libcarplay_rgi_meta.so` |
+| `native/rgi_renderer/` | Maneuver-arrow / lane-guidance renderer | `package/Toolbox/carplay_alt_screen/rgi_renderer/release/maneuver_render` |
+| `hmi/` | Java HMI hook: Context80, cluster layers, RGI distribution, wheel events, stock-map startup wait; `stubs/` holds compile-only stock API stubs and `vendor/` the baseline JAR | `package/Toolbox/carplay_alt_screen/hmi/carplay_hook-basevideo3.jar` |
+| `package/` (`Toolbox/scripts/`, `Toolbox/GEM/`, `Toolbox/carplay_alt_screen/`) | SD-card / release-package content: install / start / status / restore / diagnostic scripts, the green menu and vehicle binaries; laid out exactly as the SD-card root | Used from the SD card |
+| `tools/` | Build and verification tools | — |
 
 Building requires the QNX 6.5.0 SDP ARM cross toolchain (`arm-unknown-nto-qnx6.5.0eabi-gcc`):
 
 ```sh
-sh BUILD-UNIVERSAL-QNX.sh      # secondary-display hook → libcarplay_altscreen.so
-sh BUILD-MIRROR-QNX.sh         # secondary-display process → carplay-alt111-mirror-display
-bash Tools/build_rgi_qnx.sh    # RGI hook + renderer → libcarplay_rgi_meta.so, maneuver_render
+sh tools/build_universal_qnx.sh # secondary-display hook → libcarplay_altscreen.so
+sh tools/build_mirror_qnx.sh   # secondary-display process → carplay-alt111-mirror-display
+bash tools/build_rgi_qnx.sh    # RGI hook + renderer → libcarplay_rgi_meta.so, maneuver_render
 ```
 
-Build output goes to `dev-build/` or `mirror_display/build/` (not tracked in git) and does not overwrite the vehicle files in `release/`. When you replace vehicle files, also update the matching `BUILD_INFO.txt`, `SHA256SUMS`, and the root `SHA256SUMS-SD.txt`.
+Build output goes to `out/` or `native/mirror_display/build/` (not tracked in git) and does not overwrite the vehicle files in `release/`. When you replace vehicle files, also update the matching `BUILD_INFO.txt`, `SHA256SUMS`, and `package/SHA256SUMS-SD.txt`.
 
 ---
 
@@ -399,7 +399,7 @@ The GPL-3.0 allows anyone to use, study, modify, and redistribute this project, 
 | Secondary-display path (`src/`, `mirror_display/`), install / restore / diagnostic scripts, green menu, documentation, etc. | Original to this project | GPL-3.0 |
 | Java HMI and full RGI (`hmi/`, `rgi_native/`, `rgi_renderer/`) | Built on [Luka's mib2q-carplay-rgi](https://github.com/luka-dev/mib2q-carplay-rgi); renderer merged from [Allemon/mib2-carplay-rgi-altscreen](https://github.com/Allemon/mib2-carplay-rgi-altscreen) | GPL-3.0 |
 | Upstream MIB2 Toolbox files | [jilleb/mib2-toolbox](https://github.com/jilleb/mib2-toolbox) | [MIT](LICENSE.TOOLBOX-MIT), GPL-3.0 compatible |
-| Mirror runtime component | [Lanye-z's MMI Mirror](https://github.com/Lanye-z/MHI2Q-CarPlay-MMI-Mirror) | [Unlicense](Toolbox/carplay_alt_screen/mirror_display/release/LICENSE.MMI-MIRROR), GPL-3.0 compatible |
+| Mirror runtime component | [Lanye-z's MMI Mirror](https://github.com/Lanye-z/MHI2Q-CarPlay-MMI-Mirror) | [Unlicense](package/Toolbox/carplay_alt_screen/mirror_display/release/LICENSE.MMI-MIRROR), GPL-3.0 compatible |
 
 Other third-party files shipped with the source (such as `stb_image.h` and the Unicode data file) keep their own licenses. Keep the original license notices of third-party files.
 

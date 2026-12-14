@@ -10,7 +10,7 @@ set -eu
 export LC_ALL=C
 
 SRC="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-OUT="${1:-$SRC/../build}"
+OUT="${1:-$SRC/../../out/universal}"
 STUBS="$OUT/stubs"
 INCLUDE_SRC="$OUT/source_include"
 TARGET="armv7-linux-gnueabi"
@@ -126,7 +126,7 @@ clang --target=$TARGET $LF -Wl,-soname,libcarplay_altscreen.so -Wl,--version-scr
 printf "\\002\\000\\000\\005" | dd of="$OUT/libcarplay_altscreen.so" bs=1 seek=36 conv=notrunc status=none
 
 SO="$OUT/libcarplay_altscreen.so"
-python3 "$SRC/tools/validate_qnx_load_layout.py" "$SO" > "$OUT/QNX_LOAD_LAYOUT.json"
+python3 "$SRC/../../tools/validate_qnx_load_layout.py" "$SO" > "$OUT/QNX_LOAD_LAYOUT.json"
 RE=arm-linux-gnueabihf-readelf
 DS=arm-linux-gnueabihf-readelf
 
