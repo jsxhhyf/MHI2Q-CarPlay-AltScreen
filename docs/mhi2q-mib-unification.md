@@ -11,7 +11,7 @@
 - **M.I.B. 能装 P4212/MU1177 的可能性高，但没有本车实证。** M.I.B. 的补丁兼容表列了 `MHI2Q_ER_AUG22_P4212_MU1177`（AUDI / EU / A4/A5/Q5/Q7）[社区]；wiki 说 MHI2Q 和 MHI2 是「1:1 identical hardware and compatible」[社区]；M.I.B. 脚本里有专门的 `*MHI2Q*` 分支 [已验证，读源码]。本仓库和 MHI2 仓库都没有人在 MHI2Q 上装过 M.I.B. [未验证]。
 - **第一次上车只做四件事：装 M.I.B.、备份、probe、拉日志。** 不打补丁、不装 SSH、不装 AltScreen。卡由 `tools/build_package.py --survey` 生成，GEM 里只有 probe 和 logs 两个按钮 [已验证，Mac]。SSH 放到第二次上车（主人已定，见 5.5）。
 - **备份要挑选项。** M.I.B. 的整盘备份在 MHI2Q 上有一处没判型号（`backupplus -app` 直接读 `/dev/mnand0t177`），第一次只用「Backup」和「app.img to folder structure」，详见第 3 节。
-- **仓库统一可以做，主要是归位，不需要重写。** 公共安装器、probe/logs 列表、GEM 菜单、打包脚本已经从 MHI2 仓库拿过来并改好（本 PR）；Q7 P3638 的 `er-rgi-card` 载荷现在就做成 `vehicles/` 适配，另开 PR（见 5.3）。第 5.5 节是主人已拍板的结论。
+- **仓库统一可以做，主要是归位，不需要重写。** 公共安装器、probe/logs 列表、GEM 菜单、打包脚本已经从 MHI2 仓库拿过来并改好（本 PR）；Q7 P3638 保持现有 Toolbox 方案不动，以后遇到 Q7 或相近固件再用 M.I.B. 从零开发（见 5.3）。第 5.5 节是主人已拍板的结论。
 
 ## 2. M.I.B. 支不支持 MHI2Q / P4212
 
@@ -86,10 +86,10 @@ M.I.B. GEM 菜单 `esd/Launcher-sda0.esd` 的备份项和在 MHI2Q 上的判断�
 | `package/probe.list`、`package/logs.list` | probe、logs 读什么 | **本 PR 已加**，按 MHI2Q 路径 |
 | `package/mib/` | `custom.sh`、`command.sh`、GEM 菜单 `altscreen-vc.esd` | **本 PR 已加**（custom/command 与 MHI2 逐字相同） |
 | `tools/build_package.py` | 自动发现 `vehicles/*/*.profile`，按哈希把载荷放上卡 | **本 PR 已加**，新增 `--survey` |
-| `vehicles/<id>/<id>.profile` 等 | 每个适配一个目录 | Q7 P3638 的 `vehicles/q7-p3638/` 在另一个 PR；`vehicles/mu1177/` probe 回来再建，现在不建载荷 |
+| `vehicles/<id>/<id>.profile` 等 | 每个适配一个目录 | 本 PR 还没有适配；`vehicles/mu1177/` probe 回来再建，现在不建载荷。Q7 P3638 不做成适配（见 5.3） |
 | `docs/vehicles/*.md` | 每台车一份档案 | Q7 P3638 已有；本 PR 加 B9 P4212 |
 | `ref/<车型>-<MU>-<train>/` | 本地证据，不进 Git | B9 用 `ref/b9-mu1177-p4212/` |
-| `package/Toolbox/` | 旧的 Toolbox 方案（luka V3.7，main 上是上游原版） | 本 PR 不动；处理办法见 Q7 归位 PR |
+| `package/Toolbox/` | 旧的 Toolbox 方案（luka V3.7，main 上是上游原版） | 本 PR 不动；Q7 继续用它，M.I.B. 版可用后再删（见 5.3） |
 
 ### 5.2 新车 B9 P4212 放哪个 id
 
@@ -101,17 +101,16 @@ M.I.B. GEM 菜单 `esd/Launcher-sda0.esd` 的备份项和在 MHI2Q 上的判断�
   - [推断] 倾向 A：安装器、打包、仪表布局读取都是 MHI2 那一套，统一才有意义；B 的价值主要在偏移和 Identify hook 的知识，可以当补丁移植进 A。
   - **已决定**：probe 回来再定，倾向 A。现在不建 `vehicles/mu1177/` 的载荷。
 
-### 5.3 Q7 P3638 怎么归位
+### 5.3 Q7 P3638 怎么处理
 
-Q7 的代码在远端 `er-p3638-fix4`、`er-rgi-dev`、`er-rgi-test1*`、`er-rgi-card`（头 `56f5c52`）上，是 Toolbox V3.7 方案，和 M.I.B. 安装器不兼容（安装器只认 profile + 载荷哈希）。
+Q7 的代码在远端 `er-p3638-fix4`、`er-rgi-dev`、`er-rgi-test1*`、`er-rgi-card`（头 `56f5c52`）上，是 Toolbox V3.7 方案（`package/Toolbox/`），和 M.I.B. 安装器不兼容（安装器只认 profile + 载荷哈希）。
 
-**已决定（主人）：现在就归位，不只打 tag。** 做法（另开 PR，基于本 PR 的分支）：
+**已决定（主人）：Q7 现有方案不动。** 原话：「原来那辆Q7的解决方案可以不动，下次如果再遇到Q7或者相近的固件，可以使用MIB从零开始开发，等有MIB版本的解决方案之后就把现在这个Q7的解决方案删掉」。
 
-1. 新建 `vehicles/q7-p3638/`。Q7 的 MU 没记录（兼容表里 P3638 有 MU0916、MU0917 两个），按 `mu<MU>` 起名做不到，先用临时 id `q7-p3638`；probe 读到 MU 后改名为 `mu0916` 或 `mu0917`。
-2. `put` 行列出 `er-rgi-card` 的产物（`libcarplay_altscreen.so`、`libcarplay_rgi_meta.so`、mirror 程序、`maneuver_render`、HMI jar …）。原厂指纹（`fp`）和被替换文件的原厂哈希（`old` 列）手里没有真实值，**不编**；profile 里标出缺什么，下次 Q7 上车用 survey 卡 probe 补齐，补齐前安装器会因为 profile 不完整而拒装。
-3. Toolbox 安装脚本里除拷贝外的动作（改 `dio_manager.json`、启动脚本）逐条翻成 `put` 或适配自己的脚本 [推断，工作量最大的部分]。
-4. `er-*` 分支全部保留，不删。
-5. 已在车上装了 Toolbox 版的 Q7：先用 Toolbox 自己的 restore 还原，再换 M.I.B. 方案，避免两套东西同时改 `/mnt/app`。
+1. `package/Toolbox/` 和 `er-*` 分支原样保留，Q7 P3638 继续用 Toolbox/GEM 方式装。
+2. 以后遇到 Q7 或相近固件（MHI2Q ER），用 M.I.B. 从零开发成 `vehicles/<id>/` 适配（先上 survey 卡 probe，按 B9 的流程走），不从 `er-rgi-card` 搬。
+3. M.I.B. 版在车上可用之后，删除现有 Q7 的 Toolbox 方案。
+4. 之前试过把 `er-rgi-card` 搬成 `vehicles/q7-p3638/`（含补丁、可逐字节复现的构建脚本、不写 `/mnt/system` 的替代分析），已撤出本 PR，留在 tag `archive/q7-p3638-mib-port` 供参考。Toolbox 版改 `pf.conf`（6031）、`startup.sh` 的问题随之作废，不再处理。
 
 ### 5.4 从 MHI2 拿什么、改什么
 
@@ -130,7 +129,7 @@ Q7 的代码在远端 `er-p3638-fix4`、`er-rgi-dev`、`er-rgi-test1*`、`er-rgi
 
 1. **第一次上车备份范围**：只做 Backup + `app.img to folder structure`。**不做 `-app` / ALL**（也不做 special folders、system folder）。
 2. **适配路线**：probe 回来再定，倾向 A（从 MHI2 的 `vehicles/mu1438/` 复制）。现在不建 `vehicles/mu1177/` 的载荷。
-3. **Q7 P3638**：现在就归位成 `vehicles/` 适配，不只打 tag（见 5.3，另开 PR）。
+3. **Q7 P3638**：保持现有 Toolbox 方案，不改造成 M.I.B. 适配；以后遇到 Q7 或相近固件，用 M.I.B. 从零开发成 `vehicles/` 适配；M.I.B. 版可用之后删除现有 Q7 的 Toolbox 方案（见 5.3）。`pf.conf` 的问题随之作废。
 4. **新车 id**：`mu1177`。
 5. **SSH**：以后要装，放在第二次上车（操作手册阶段 6，会改 `inetd.conf` 和 pf，写了回滚）。这次的勘察卡不装。
 

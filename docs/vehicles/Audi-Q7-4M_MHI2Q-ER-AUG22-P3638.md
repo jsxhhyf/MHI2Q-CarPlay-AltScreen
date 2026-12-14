@@ -192,6 +192,7 @@ flowchart LR
 3. `files/` 里的 `startup.sh` 和 `production/*.json` 看车上是不是还留着 Toolbox 的改动（`# BEGIN ALT111 BASEVIDEO3 AUTOSTART`、`altscreen_preload`）。
 
 ### 7.6 和 Toolbox 版的差别、回滚
+## 6. 以后怎么办（主人，2026-12-14）
 
 | | Toolbox 版 | M.I.B. 版（本目录） |
 |---|---|---|
@@ -200,6 +201,8 @@ flowchart LR
 | hook 加载 | LD preload（json） | `dio_manager` 嫁接（`/mnt/app`） |
 | 自启动 | `startup.sh` | hook 拉起 |
 | 回滚 | Toolbox `RESTORE ORIGINAL` | M.I.B. 里 AltScreen VC → `restore`（按安装记录放回 `/mnt/app` 原文件；新增文件移进备份目录改名 `.disabled`，`package/altscreen.sh:326-336`），`/mnt/system` 无需回滚 |
+这套 Toolbox/GEM 方案（`package/Toolbox/`、`er-*` 分支）原样保留，不改造成 M.I.B. 适配。以后再遇到 Q7 或相近的 MHI2Q ER 固件，用 M.I.B. 从零开发成 `vehicles/<id>/` 适配；M.I.B. 版在车上可用之后，删掉这套 Toolbox 方案。见 [MHI2Q 统一方案](../mhi2q-mib-unification.md) 5.3。
 
 - 车上装过 Toolbox 版的，先用 Toolbox `RESTORE ORIGINAL` 去掉那 4 处改动，再装 M.I.B. 版；不然 LD preload 和 `dio_manager` 嫁接会让 hook 加载两次。
 - 运行时防火墙规则断电即失，没有要回滚的东西。
+曾经试过的移植（`vehicles/q7-p3638/`，补丁 01–03 可逐字节复现 `er-rgi-card` 的两个库）留在 tag `archive/q7-p3638-mib-port`，只作参考。
