@@ -131,3 +131,9 @@ flowchart LR
 2. 看 `dio_manager.json` 有没有 RGI 数组。没有的话，确认安装输出是 `state=NO_ARRAYS registration=identify_hook`，日志里没有 `IdentificationRejected`。
 3. 编完先做「不改源码重编 = 官方二进制」的逐字节核对，再比 ER 版的指令差异，差异要和预期完全一致。
 4. 每个测试包用独立的绿菜单版本号，并写进 `SHA256SUMS-SD.txt`。
+
+## 6. 以后怎么办（主人，2026-12-14）
+
+这套 Toolbox/GEM 方案（`package/Toolbox/`、`er-*` 分支）原样保留，不改造成 M.I.B. 适配。以后再遇到 Q7 或相近的 MHI2Q ER 固件，用 M.I.B. 从零开发成 `vehicles/<id>/` 适配；M.I.B. 版在车上可用之后，删掉这套 Toolbox 方案。见 [MHI2Q 统一方案](../mhi2q-mib-unification.md) 5.3。
+
+曾经试过的移植（`vehicles/q7-p3638/`，补丁 01–03 可逐字节复现 `er-rgi-card` 的两个库）留在 tag `archive/q7-p3638-mib-port`，只作参考。

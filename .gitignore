@@ -12,8 +12,25 @@
 !/LICENSE.TOOLBOX-MIT
 !/package/SHA256SUMS-SD.txt
 
-# Per-vehicle reference notes.
+# Per-vehicle reference notes and project documents.
 !/docs/vehicles/*.md
+!/docs/*.md
+
+# M.I.B. card: common installer, probe/logs lists, GEM screen, card builder.
+!/package/altscreen.sh
+!/package/probe.list
+!/package/logs.list
+!/package/mib/altscreen-vc.esd
+!/package/mib/custom.sh
+!/package/mib/command.sh
+!/tools/build_package.py
+
+# Vehicle adaptations: profile, build scripts, patches, per-vehicle payload.
+!/vehicles/*/*.profile
+!/vehicles/*/build_*.sh
+!/vehicles/*/native/*.sh
+!/vehicles/*/native/patches/*.patch
+!/vehicles/*/package/*
 
 # Current universal hook and its QNX compatibility headers.
 !/tools/build_universal_qnx.sh
